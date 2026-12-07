@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { DE } from "../src/de.ts";
 
 const [base = "http://localhost:8798", failDir = "e2e-failure"] = process.argv.slice(2);
 const require = createRequire(import.meta.url);
@@ -42,6 +43,25 @@ async function audit(page, screen) {
       problems.push(`${screen}: accessibility, ${v.id} (${v.impact}): ${v.help}`);
     }
   }
+}
+
+/** D80: no text of the app may still be English on a German screen. (Recipes,
+ *  brand names and USDA foods aren't the app's own texts.) */
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ENGLISH = Object.keys(DE)
+  .filter((en) => DE[en] !== en && en.replace(/\{\w+\}|[^a-z]/gi, "").length >= 6)
+  .map((en) => new RegExp(`^${en.trim().split(/\{\w+\}/).map(escaped).join(".+?")}$`));
+async function allGerman(page, screen) {
+  const texts = await page.evaluate(() => {
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) out.push(walk.currentNode.textContent);
+    for (const e of document.querySelectorAll("[placeholder], [aria-label], [title], img[alt]")) {
+      for (const a of ["placeholder", "aria-label", "title", "alt"]) if (e.hasAttribute(a)) out.push(e.getAttribute(a));
+    }
+    return out.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  });
+  for (const s of new Set(texts)) if (ENGLISH.some((en) => en.test(s))) problems.push(`${screen} in German: still English, "${s}"`);
 }
 
 // D72: two tabs, Cook and Progress. Steps keep naming the screen they want:
@@ -412,7 +432,7 @@ async function run(page) {
       }));
       await page.getByRole("button", { name: "Log a meal" }).click();
       await page.locator('form input[type="file"]').setInputFiles({ name: "p.png", mimeType: "image/png", buffer: PHOTO });
-      await expectText(page.locator(".product-card"), /Starts at one serving, 30 g according to Open Food Facts \(the pack is 1,000 g\)\. Change it to what you had\./, "serving hint");
+      await expectText(page.locator(".product-card"), /Starts at one serving, 30 g according to Open Food Facts\. The pack is 1,000 g\. Change it to what you had\./, "serving hint");
       if ((await page.locator(".product-use input").inputValue()) !== "30") throw new Error("the card didn't start at one serving");
       await page.getByRole("button", { name: "Add to meal" }).click();
       await expectText(page.locator(".builder-total"), /Together: 114 kcal/, "one 30 g serving"); // 380 x 0.3
@@ -498,7 +518,7 @@ async function run(page) {
       if ((await page.getByLabel("How much egg").inputValue()) !== "2") throw new Error("the 2 in 2 Eier was lost");
       await expectText(page.getByLabel("Unit for egg").locator("option:checked"), /^× large \(50 g\)$/, "eggs as pieces", "attached");
       if ((await page.getByLabel("How much oats").inputValue()) !== "50") throw new Error("Haferflocken, 50 g isn't 50 g");
-      await expectText(page.locator(".builder .feedback"), /Couldn't find "Blubberkraut"/, "what wasn't found");
+      await expectText(page.locator(".builder .feedback"), /Couldn't find “Blubberkraut”/, "what wasn't found");
       if ((await box.inputValue()) !== "Blubberkraut") throw new Error("the word not found should stay in the box");
       await page.getByRole("button", { name: "Cancel" }).click();
       // A dish is its typical parts, and names the meal.
@@ -546,7 +566,7 @@ async function run(page) {
       await expectText(page.getByLabel("Unit for sugar").locator("option:checked"), /^× tsp/, "a teaspoon", "attached");
       await expectText(page.locator(".builder-dish"), /A typical Käsebrot\. /, "Käsebrot is a dish, its name as it reads");
       // A typo is offered the right food, not turned into leek.
-      await expectText(page.locator(".builder .feedback"), /Couldn't find "Knöblauch"[\s\S]*garlic/, "typo offered garlic");
+      await expectText(page.locator(".builder .feedback"), /Couldn't find “Knöblauch”[\s\S]*garlic/, "typo offered garlic");
       await page.getByRole("button", { name: "Cancel" }).click();
     }],
     ["log again, and a favourite (D50)", async () => {
@@ -834,7 +854,7 @@ async function run(page) {
     ["the home-screen hint (D73)", async () => {
       const browser = page.context().browser();
       const open = async (options) => {
-        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", ...options });
+        const ctx = await browser.newContext({ locale: "en-GB", viewport: { width: 390, height: 844 }, serviceWorkers: "block", ...options });
         const p = await ctx.newPage();
         p.on("pageerror", (e) => problems.push(`JavaScript error (D73 hint): ${e.message}`));
         return [ctx, p];
@@ -861,6 +881,60 @@ async function run(page) {
       }
       await desk.close();
     }],
+    ["the same app in German (D80)", async () => {
+      const ctx = await page.context().browser().newContext({
+        locale: "de-DE", viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block",
+      });
+      const p = await ctx.newPage();
+      p.on("pageerror", (e) => problems.push(`JavaScript error (German): ${e.message}`));
+      p.on("response", (r) => {
+        if (r.url().includes("/api/") && r.status() >= 400) problems.push(`API ${r.status()} (German): ${r.url()}`);
+      });
+      const check = async (screen) => {
+        await allGerman(p, screen);
+        await audit(p, `${screen} in German`);
+        const wide = await p.evaluate(() => document.documentElement.scrollWidth);
+        if (wide > 390) problems.push(`${screen} in German is ${wide} px wide on a 390 px phone`);
+      };
+      // A German browser gets German, without choosing.
+      await p.goto(base);
+      await p.getByRole("heading", { name: /Was gibt's zum/ }).waitFor();
+      if ((await p.evaluate(() => document.documentElement.lang)) !== "de") throw new Error("the page isn't marked as German");
+      await p.locator(".cook").getByRole("button", { name: "Ansehen, was du dahast" }).click();
+      await p.locator(".kitchen-group").first().waitFor();
+      // Names as the app shows them; "Paprika" is the vegetable here.
+      await p.getByPlaceholder(/Hähnchen/).fill("Paprika, Nudeln, Parmesan, Knoblauch, Basilikum, Tomaten");
+      await p.locator(".add-form").getByRole("button", { name: "Hinzufügen" }).click();
+      await expectText(p.locator("main"), /Paprika[\s\S]*Nudeln/, "the kitchen in German");
+      await check("kitchen");
+      await navButton(p, "Kochen").click();
+      await p.getByRole("button", { name: "Alle Gerichte ansehen" }).click();
+      await p.locator(".recipe-card").first().waitFor();
+      await check("recipes");
+      await p.locator(".recipe-card").first().click();
+      await p.locator(".recipe-detail h1").waitFor();
+      const steps = await p.locator(".recipe-detail ol").first().innerText();
+      if (!/\b(und|die|den|das|mit|bis)\b/.test(steps) || /\b(the|and|until)\b/.test(steps)) {
+        throw new Error(`a recipe that isn't in German: ${steps.slice(0, 200)}`);
+      }
+      await check("recipe");
+      await navButton(p, "Fortschritt").click();
+      await p.locator(".ring").waitFor();
+      await p.getByRole("button", { name: "Mahlzeit eintragen" }).first().click();
+      const box = p.getByPlaceholder("z. B. 2 Eier, 50 g Haferflocken");
+      await box.fill("2 Eier, Kaffee mit Milch");
+      await box.press("Enter");
+      await expectText(p.locator(".builder-list"), /Eier[\s\S]*Kaffee[\s\S]*Milch/, "foods in German");
+      await check("progress");
+      await p.getByRole("button", { name: "Abbrechen" }).click();
+      // And back: the choice is kept.
+      await p.getByRole("button", { name: "English" }).click();
+      await navButton(p, "Cook").click();
+      await p.getByRole("heading", { name: /What's for/ }).waitFor();
+      await p.reload();
+      await p.getByRole("button", { name: "Deutsch" }).waitFor();
+      await ctx.close();
+    }],
     ["everything is still there after a reload", async () => {
       await page.reload();
       await tab(page, "Today").click();
@@ -877,6 +951,7 @@ async function run(page) {
 async function main() {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const ctx = await browser.newContext({
+    locale: "en-GB",
     viewport: { width: 390, height: 844 },
     colorScheme: "light",
     reducedMotion: "reduce",

@@ -8,21 +8,28 @@ import {
   type ShoppingItem,
   type TasteProfile,
 } from "../api";
-import { displayName, foodColor, mealOfDay } from "../format";
+import { displayName, foodColor, MEAL_NAMES, mealOfDay, whatsFor } from "../format";
 import { useMediaQuery } from "../useMediaQuery";
 import { Guide, GuideHint, HelpButton } from "../Guide";
 import { useGuide } from "../useGuide";
 import { RecipeView } from "./RecipeView";
 import { BackIcon } from "../Icons";
 import { CookingCard } from "../CookingCard";
+import { locale, t, tx } from "../i18n";
 
 const MACRO_LABELS: Record<MacroFocus["macro"], string> = {
-  protein_g: "protein",
-  carbs_g: "carbs",
-  fat_g: "fat",
+  protein_g: t("protein"),
+  carbs_g: t("carbs"),
+  fat_g: t("fat"),
 };
 
-const FILTERS = ["Cookable now", "One away", "Two away"];
+const COVERS: Record<MacroFocus["macro"], string> = {
+  protein_g: t("Covers today's protein"),
+  carbs_g: t("Covers today's carbs"),
+  fat_g: t("Covers today's fat"),
+};
+
+const FILTERS = [t("Cookable now"), t("One away"), t("Two away")];
 
 export function Recipes({ onBack }: { onBack?: () => void } = {}) {
   const [maxMissing, setMaxMissing] = useState(0);
@@ -116,30 +123,30 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
   const leans = tasteInfo && tasteInfo.meals_logged > 0
     ? tasteInfo.profile.slice(0, 3).map((p) => pretty(p.ingredient)).join(", ")
     : null;
-  const weekday = new Date().toLocaleDateString("en", { weekday: "long" });
+  const weekday = new Date().toLocaleDateString(locale, { weekday: "long" });
 
   const unlocksTotal = basket.reduce((n, i) => n + i.unlocks, 0);
 
   return (
     <div className="recipes-layout">
-      <section className="screen" aria-label="Recipes">
+      <section className="screen" aria-label={t("Recipes")}>
         {onBack && (
           <button className="back" onClick={onBack}>
-            <BackIcon size={20} /> Cook
+            <BackIcon size={20} /> {t("Cook")}
           </button>
         )}
-        <p className="kicker">{weekday} · {mealOfDay()}</p>
-        <h1 className="display">What's for {mealOfDay()}?</h1>
+        <p className="kicker">{weekday} · {MEAL_NAMES[mealOfDay()]}</p>
+        <h1 className="display">{whatsFor(mealOfDay())}</h1>
         {(leans || (focus && focus.grams > 0)) && (
           <p className="lead">
             {leans && (
               <>
-                From what you've cooked, you lean towards <em>{leans}</em>.{" "}
+                {tx("From what you've cooked, you lean towards {foods}.", { foods: <em>{leans}</em> })}{" "}
               </>
             )}
             {focus && focus.grams > 0 && (
               <>
-                You have <strong>{focus.grams} g {MACRO_LABELS[focus.macro]}</strong> to go today.
+                {tx("You have {grams} to go today.", { grams: <strong>{focus.grams} g {MACRO_LABELS[focus.macro]}</strong> })}
               </>
             )}
           </p>
@@ -156,14 +163,14 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
         />
 
         <div className="filter-row">
-          <div className="filter-tabs" role="group" aria-label="How many ingredients you're missing">
+          <div className="filter-tabs" role="group" aria-label={t("How many ingredients you're missing")}>
             {FILTERS.map((label, n) => (
               <button key={label} aria-pressed={n === maxMissing} onClick={() => setMaxMissing(n)}>
                 {label}
               </button>
             ))}
           </div>
-          <HelpButton open={guide.open} onToggle={guide.toggle} label="How to read this list" controls="feed-guide" />
+          <HelpButton open={guide.open} onToggle={guide.toggle} label={t("How to read this list")} controls="feed-guide" />
         </div>
 
         {guide.hint && <GuideHint onOpen={guide.show} onDismiss={guide.dismiss} />}
@@ -180,12 +187,12 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
             heading?.focus({ preventScroll: true });
           }}
         >
-          What's worth buying? ↓
+          {t("What's worth buying? ↓")}
         </button>
         )}
 
         {loading && (
-          <div aria-busy="true" aria-label="Searching 87,861 recipes">
+          <div aria-busy="true" aria-label={t("Searching 87,861 recipes")}>
             {[0, 1, 2].map((i) => (
               <div key={i} className="skeleton" aria-hidden="true">
                 <span style={{ width: 90 }} />
@@ -199,8 +206,8 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
         {!loading && !feedError && recipes.length === 0 && (
           <p className="empty">
             {maxMissing === 0
-              ? "Nothing is cookable yet. Add what's in your kitchen, or look one ingredient away."
-              : "Nothing this close yet. Add a few more ingredients to your kitchen."}
+              ? t("Nothing is cookable yet. Add what's in your kitchen, or look one ingredient away.")
+              : t("Nothing this close yet. Add a few more ingredients to your kitchen.")}
           </p>
         )}
 
@@ -228,16 +235,16 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
 
         {basketLoading && (
           <section className="shopping" aria-labelledby="worth-buying" aria-busy="true">
-            <h2 id="worth-buying" className="section-title" tabIndex={-1}>Worth buying</h2>
-            <p className="taste-note">Working out which few things would unlock the most recipes…</p>
+            <h2 id="worth-buying" className="section-title" tabIndex={-1}>{t("Worth buying")}</h2>
+            <p className="taste-note">{t("Working out which few things would unlock the most recipes…")}</p>
           </section>
         )}
         {basket.length > 0 && (
           <section className="shopping" aria-labelledby="worth-buying">
-            <h2 id="worth-buying" className="section-title" tabIndex={-1}>Worth buying</h2>
+            <h2 id="worth-buying" className="section-title" tabIndex={-1}>{t("Worth buying")}</h2>
             <p className="taste-note">
-              These {basket.length} unlock {unlocksTotal} more recipes together.
-              {withoutDesserts && " Desserts aren't counted, since you're losing weight."}
+              {t("These {n} unlock {total} more recipes together.", { n: basket.length, total: unlocksTotal })}
+              {withoutDesserts && ` ${t("Desserts aren't counted, since you're losing weight.")}`}
             </p>
             <ol className="shopping-list">
               {basket.map((item, i) => (
@@ -245,7 +252,7 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
                   <div className="shopping-head">
                     <span className="shopping-name">{pretty(item.canonical)}</span>
                     <span className="shopping-count">
-                      {i === 0 ? `${item.unlocks} recipes` : `+${item.unlocks} more`}
+                      {i === 0 ? t("{n} recipes", { n: item.unlocks }) : t("+{n} more", { n: item.unlocks })}
                     </span>
                   </div>
                   <div className="bar" aria-hidden="true">
@@ -259,20 +266,24 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
                     className="link list-add"
                     onClick={() => putOnList(item.canonical)}
                     disabled={listed.has(item.canonical)}
-                    aria-label={listed.has(item.canonical) ? `${pretty(item.canonical)} is on your list` : `Put ${pretty(item.canonical)} on the shopping list`}
+                    aria-label={
+                      listed.has(item.canonical)
+                        ? t("{food} is on your list", { food: pretty(item.canonical) })
+                        : t("Put {food} on the shopping list", { food: pretty(item.canonical) })
+                    }
                   >
                     {listed.has(item.canonical)
-                      ? "On your list"
+                      ? t("On your list")
                       : listFailed === item.canonical
-                        ? "Couldn't add it. Try again"
-                        : "Put on the shopping list"}
+                        ? t("Couldn't add it. Try again")
+                        : t("Put on the shopping list")}
                   </button>
                 </li>
               ))}
             </ol>
             {basket.length === 3 && (
               <button type="button" className="link-button" disabled={moreBusy} onClick={showMore}>
-                {moreBusy ? "Finding two more…" : "Show 2 more"}
+                {moreBusy ? t("Finding two more…") : t("Show 2 more")}
               </button>
             )}
           </section>
@@ -280,7 +291,7 @@ export function Recipes({ onBack }: { onBack?: () => void } = {}) {
       </section>
 
       {wide && selected !== null && (
-        <aside className="detail-pane" aria-label="Selected recipe">
+        <aside className="detail-pane" aria-label={t("Selected recipe")}>
           <RecipeView key={selected} id={selected} onBack={closeRecipe} />
         </aside>
       )}
@@ -315,32 +326,32 @@ export function RecipeCard({
             ),
           )}
         </span>
-        {have} of {r.ingredients_needed} in your kitchen
+        {t("{have} of {needed} in your kitchen", { have, needed: r.ingredients_needed })}
       </span>
       <span className="recipe-title">{displayName(r.name)}</span>
       <span className="recipe-meta">
         <span>{r.minutes} min</span>
         {r.calories != null && <span>{Math.round(r.calories)} kcal</span>}
-        {r.protein_g != null && <span>{Math.round(r.protein_g)} g protein</span>}
+        {r.protein_g != null && <span>{t("{n} g protein", { n: Math.round(r.protein_g) })}</span>}
       </span>
       {r.missing.length > 0 ? (
         r.missing.map((m) => (
           <span key={m} className="swap-line">
-            Needs <strong>{pretty(m)}</strong>
-            {r.subs?.[m] ? (
+            {tx("Needs {food}", { food: <strong>{pretty(m)}</strong> })}
+            {r.subs?.[m] && (
               <>
-                {" "}— <em>use your {pretty(r.subs[m])} instead</em>
+                {" "}— <em>{t("use your {food} instead", { food: pretty(r.subs[m]) })}</em>
               </>
-            ) : null}
+            )}
           </span>
         ))
       ) : (
         <span className="recipe-tags">
-          {r.like_your && <span className="tag-taste">Like your {displayName(r.like_your.name)}</span>}
+          {r.like_your && <span className="tag-taste">{t("Like your {name}", { name: displayName(r.like_your.name) })}</span>}
           {covers ? (
-            <span className="tag-fit">Covers today's {MACRO_LABELS[focus!.macro]}</span>
+            <span className="tag-fit">{COVERS[focus!.macro]}</span>
           ) : (
-            r.macro_fit != null && r.macro_fit >= 0.8 && <span className="tag-fit">Fits what's left today</span>
+            r.macro_fit != null && r.macro_fit >= 0.8 && <span className="tag-fit">{t("Fits what's left today")}</span>
           )}
         </span>
       )}
@@ -353,7 +364,7 @@ function FeedGuide({ onClose }: { onClose: () => void }) {
   return (
     <Guide
       id="feed-guide"
-      title="How to read this list"
+      title={t("How to read this list")}
       onClose={onClose}
       items={[
         {
@@ -365,28 +376,28 @@ function FeedGuide({ onClose }: { onClose: () => void }) {
                 <span className="dot" style={{ background: "#E3B55B" }} />
                 <span className="dot missing" />
               </span>
-              <span className="visually-hidden">Coloured dots</span>
+              <span className="visually-hidden">{t("Coloured dots")}</span>
             </>
           ),
-          text: "Each dot is one of the recipe's main ingredients, coloured by kind of food. A dashed dot is one you don't have.",
+          text: t("Each dot is one of the recipe's main ingredients, coloured by kind of food. A dashed dot is one you don't have."),
         },
         {
-          term: "5 of 5 in your kitchen",
-          text: "How many of those you have. Salt, pepper, oil, butter, flour and sugar are assumed, so they never count as missing.",
+          term: t("5 of 5 in your kitchen"),
+          text: t("How many of those you have. Salt, pepper, oil, butter, flour and sugar are assumed, so they never count as missing."),
         },
         {
-          term: "Like your Cherry Tomato Pasta",
+          term: t("Like your Cherry Tomato Pasta"),
           termClass: "tag-taste",
-          text: "The dish you've cooked that this recipe is closest to, by its main ingredients. Recipes close to what you cook rank higher; dishes you marked Not for me don't count. It only appears when the match is close.",
+          text: t("The dish you've cooked that this recipe is closest to, by its main ingredients. Recipes close to what you cook rank higher; dishes you marked Not for me don't count. It only appears when the match is close."),
         },
         {
-          term: "Fits what's left today",
+          term: t("Fits what's left today"),
           termClass: "tag-fit",
-          text: "The dish's mix of protein, carbs and fat suits the calories and macros you still have open today.",
+          text: t("The dish's mix of protein, carbs and fat suits the calories and macros you still have open today."),
         },
         {
-          term: "One away · Two away",
-          text: "Recipes you could cook after buying one or two things. If something in your kitchen works instead, the card says so.",
+          term: t("One away · Two away"),
+          text: t("Recipes you could cook after buying one or two things. If something in your kitchen works instead, the card says so."),
         },
       ]}
     />

@@ -1,3 +1,5 @@
+import { foodName, lang, t } from "./i18n";
+
 export interface InventoryItem {
   canonical: string;
   added_at: string;
@@ -431,10 +433,10 @@ export const savesKitchens = () => savedKitchens;
 /** True when the demo has photo and label scanning on (D38). */
 export const scansOn = () => !demo || demoScans;
 
-function withKitchen(init?: RequestInit): RequestInit | undefined {
-  if (!kitchenId) return init;
+function withHeaders(init?: RequestInit): RequestInit {
   const headers = new Headers(init?.headers);
-  headers.set(KITCHEN_HEADER, kitchenId);
+  if (kitchenId) headers.set(KITCHEN_HEADER, kitchenId);
+  headers.set("X-Forkcast-Lang", lang); // D80: recipes, food names and messages come in it
   return { ...init, headers };
 }
 
@@ -457,6 +459,7 @@ function errorText(detail: unknown): string | null {
     return (detail as { message: string }).message;
   }
   if (Array.isArray(detail)) {
+    if (lang === "de") return t("Something in that isn't valid. Check what you entered."); // D80: the list is English
     const parts = detail.map((d) => {
       const field = Array.isArray(d?.loc) ? d.loc[d.loc.length - 1] : null;
       return field ? `${String(field).replace(/_/g, " ")}: ${d?.msg ?? "invalid"}` : String(d?.msg ?? d);
@@ -477,7 +480,7 @@ export class ApiError extends Error {
 }
 
 /** D66: what a request says when the server can't be reached at all. */
-export const OFFLINE = "Couldn't reach Forkcast. Check your connection and try again.";
+export const OFFLINE = t("Couldn't reach Forkcast. Check your connection and try again.");
 
 /** D66: the network failed, rather than the server answering no. */
 export class OfflineError extends Error {
@@ -506,14 +509,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, withKitchen(init));
+    res = await fetch(path, withHeaders(init));
   } catch {
     throw new OfflineError();
   }
   rememberKitchen(res);
   if (res.status === 401) {
     onUnauthorized?.();
-    throw new Error("session expired");
+    throw new Error(t("Your session has expired."));
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -563,7 +566,7 @@ export const api = {
   login: async (password: string) => {
     const res = await fetch("/api/login", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "X-Forkcast-Lang": lang },
       body: JSON.stringify({ password }),
     });
     if (!res.ok) {
@@ -574,12 +577,13 @@ export const api = {
   },
   logout: () => req<{ authenticated: boolean }>("/api/logout", { method: "POST" }),
   inventory: () => req<{ items: InventoryItem[] }>("/api/inventory"),
-  addInventory: (items: string[], source?: "recipe") =>
+  /** `keys`: ingredients the app knows, as opposed to names somebody typed (D80). */
+  addInventory: (items: string[], keys: string[] = [], source?: "recipe") =>
     // D46: suggestions holds "Did you mean…?" names for what wasn't recognised.
     req<{ added: string[]; added_names?: string[]; already?: string[]; unknown: string[]; suggestions?: Record<string, string[]> }>(`/api/inventory${source ? `?source=${source}` : ""}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items }),
+      body: JSON.stringify({ items, keys }),
     }),
   /** D70: `source: "recipe"` counts a fix made on a recipe ("Don't have it"). */
   removeInventory: (name: string, source?: "recipe") =>
@@ -753,7 +757,7 @@ export const api = {
 };
 
 /** "black_pepper" -> "black pepper" for display */
-export const pretty = (canonical: string) => canonical.replaceAll("_", " ");
+export const pretty = foodName;
 
 /** D56: noon of a local day (YYYY-MM-DD) as an ISO time with its UTC offset,
  *  for a meal logged on an earlier day. */

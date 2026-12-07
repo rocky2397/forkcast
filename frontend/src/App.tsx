@@ -9,14 +9,16 @@ import { api, isDemo, keepsStats, savesKitchens, setUnauthorizedHandler } from "
 import { RecipesIcon, TodayIcon } from "./Icons";
 import "./App.css";
 import { installed } from "./install";
+import { t } from "./i18n";
+import { LangSwitch } from "./LangSwitch";
 
 // D72: two tabs. Cook is home; the kitchen and the full recipe list open from
 // it ("See what's in your fridge", "See all meals"). Progress is your day.
 type Tab = "cook" | "inventory" | "recipes" | "today";
 
 const TABS: { id: Tab; label: string; Icon: typeof TodayIcon; owns: Tab[] }[] = [
-  { id: "cook", label: "Cook", Icon: RecipesIcon, owns: ["cook", "inventory", "recipes"] },
-  { id: "today", label: "Progress", Icon: TodayIcon, owns: ["today"] },
+  { id: "cook", label: t("Cook"), Icon: RecipesIcon, owns: ["cook", "inventory", "recipes"] },
+  { id: "today", label: t("Progress"), Icon: TodayIcon, owns: ["today"] },
 ];
 const tabOf = (t: Tab) => TABS.find((x) => x.owns.includes(t))!.id;
 type Gate = "checking" | "locked" | "open";
@@ -28,13 +30,13 @@ type FirstVisit = "checking" | "welcome" | "done";
 
 async function deleteMyData() {
   const sure = window.confirm(
-    "Delete your demo kitchen, meals and profile from the server? This can't be undone. You'll start again with the demo kitchen.",
+    t("Delete your demo kitchen, meals and profile from the server? This can't be undone. You'll start again with the demo kitchen."),
   );
   if (!sure) return;
   try {
     await api.deleteMyData();
   } catch (e) {
-    window.alert(`Couldn't delete: ${e instanceof Error ? e.message : e}`);
+    window.alert(t("Couldn't delete: {why}", { why: e instanceof Error ? e.message : String(e) }));
     return;
   }
   window.location.reload();
@@ -163,36 +165,37 @@ export default function App() {
         <div className="topbar-inner">
           <p className="brand">Forkcast</p>
           {/* Desktop navigation; phones get the tab bar at the bottom. */}
-          <nav className="topnav" aria-label="Main">
+          <nav className="topnav" aria-label={t("Main")}>
             {TABS.map(({ id, label }) => (
               <button key={id} aria-current={tabOf(tab) === id ? "page" : undefined} onClick={() => go(id)}>
                 {label}
               </button>
             ))}
           </nav>
+          <LangSwitch />
         </div>
       </header>
       {isDemo() && (
         // D58: one short line that scrolls away, rather than three pinned to the top.
         <p className="demo-banner">
           {savesKitchens()
-            ? "Demo: private to this browser, deleted after 30 days unused. "
-            : "Demo: private to you, reset after a day. "}
+            ? t("Demo: private to this browser, deleted after 30 days unused.")
+            : t("Demo: private to you, reset after a day.")}{" "}
           {savesKitchens() && (
             <>
               <button type="button" className="link-button" onClick={deleteMyData}>
-                Delete my data
+                {t("Delete my data")}
               </button>
               {" · "}
             </>
           )}
           {keepsStats() && (
             <>
-              <a href="/stats">Anonymous usage</a>
+              <a href="/stats">{t("Anonymous usage")}</a>
               {" · "}
             </>
           )}
-          <a href="https://github.com/rocky2397/forkcast">Code</a>
+          <a href="https://github.com/rocky2397/forkcast">{t("Code")}</a>
         </p>
       )}
       <main className="main">
@@ -219,7 +222,7 @@ export default function App() {
           )
         )}
       </main>
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label={t("Main")}>
         {TABS.map(({ id, label, Icon }) => (
           <button key={id} aria-current={tabOf(tab) === id ? "page" : undefined} onClick={() => go(id)}>
             <Icon />

@@ -2,12 +2,20 @@
 // person would write, and give each food family a colour for the ingredient
 // dots that stand in for recipe photos (the corpus has none).
 
+import { half, lang, t, whole } from "./i18n";
+
 const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "for", "in", "of", "on", "or", "the", "to", "with"]);
 
 /** "angel hair pasta with basil   tomatoes" -> "Angel Hair Pasta with Basil & Tomatoes".
  *  The source dataset stripped punctuation to spaces, so three spaces were an
  *  ampersand, two were a comma, and a lone "s" was an apostrophe-s. */
 export function displayName(raw: string): string {
+  // D80: German names are written properly already. One that isn't (typed, or a
+  // dish cooked in English before switching) only gets its first letter.
+  if (lang === "de") {
+    const name = raw.trim().replace(/\s{2,}/g, " ");
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
   const text = raw
     .trim()
     .replace(/\s{3,}/g, " & ")
@@ -24,6 +32,7 @@ export function displayName(raw: string): string {
 
 /** "heat oven to 450f" -> "Heat oven to 450f". Recipe text is all lower case. */
 export function sentence(raw: string): string {
+  if (lang === "de" && !/^[a-z]/.test(raw)) return raw; // the corpus's English is all lower case
   const t = raw
     .trim()
     .replace(/\s+([,.;:!?])/g, "$1")
@@ -35,9 +44,37 @@ export function sentence(raw: string): string {
 }
 
 /** Breakfast, lunch or dinner, from the local clock. */
-export function mealOfDay(d = new Date()): string {
+export type MealOfDay = "breakfast" | "lunch" | "dinner";
+export function mealOfDay(d = new Date()): MealOfDay {
   const h = d.getHours();
   return h < 11 ? "breakfast" : h < 16 ? "lunch" : "dinner";
+}
+
+export const MEAL_NAMES: Record<MealOfDay, string> = {
+  breakfast: t("breakfast"),
+  lunch: t("lunch"),
+  dinner: t("dinner"),
+};
+
+const WHATS_FOR: Record<MealOfDay, string> = {
+  breakfast: t("What's for breakfast?"),
+  lunch: t("What's for lunch?"),
+  dinner: t("What's for dinner?"),
+};
+export const whatsFor = (meal: MealOfDay) => WHATS_FOR[meal];
+
+/** "½ serving", "1 serving", "2 servings" */
+export const servingsText = (n: number) => (n <= 1 ? t("{n} serving", { n: half(n) }) : t("{n} servings", { n: half(n) }));
+
+/** "420 kcal · 31 g protein · 40 g carbs · 12 g fat" */
+export function macroLine(m: { calories?: number | null; protein_g?: number | null; carbs_g?: number | null; fat_g?: number | null }) {
+  const n = (v: number | null | undefined) => whole(v ?? 0);
+  return t("{kcal} kcal · {protein} g protein · {carbs} g carbs · {fat} g fat", {
+    kcal: n(m.calories),
+    protein: n(m.protein_g),
+    carbs: n(m.carbs_g),
+    fat: n(m.fat_g),
+  });
 }
 
 // Colours per food class (backend/app/food_classes.py, D28). A few common
@@ -111,6 +148,18 @@ const GROUP_OF_FOOD: Record<string, KitchenGroup> = {
   cornmeal: "Grains, pasta & bread", muesli: "Grains, pasta & bread",
   quark: "Dairy & cheese", skyr: "Dairy & cheese", cream_cheese: "Dairy & cheese", oat_milk: "Pantry",
   almond_milk: "Pantry", soy_milk: "Pantry", tofu: "Pantry", coconut_milk: "Pantry",
+};
+
+/** A group's name on screen. The English one is also its key. */
+export const GROUP_NAMES: Record<KitchenGroup, string> = {
+  Vegetables: t("Vegetables"),
+  Fruit: t("Fruit"),
+  "Herbs & spices": t("Herbs & spices"),
+  "Meat, fish & eggs": t("Meat, fish & eggs"),
+  "Dairy & cheese": t("Dairy & cheese"),
+  "Grains, pasta & bread": t("Grains, pasta & bread"),
+  Pantry: t("Pantry"),
+  Other: t("Other"),
 };
 
 export function kitchenGroup(canonical: string, family: string | null | undefined): KitchenGroup {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { install, installWay, onInstallChange } from "./install";
+import { t, tx } from "./i18n";
 
 const HIDDEN = "forkcast.installhint.v1";
 
@@ -31,34 +32,32 @@ export function InstallHint() {
   return (
     <aside className="install-hint" aria-labelledby="install-title">
       <h2 id="install-title" className="group-label">
-        Keep Forkcast on your home screen
+        {t("Keep Forkcast on your home screen")}
       </h2>
-      {way === "offer" && <p>Install it and it opens full screen, like any app, with no browser around it.</p>}
+      {way === "offer" && <p>{t("Install it and it opens full screen, like any app, with no browser around it.")}</p>}
       {way === "ios" && (
         <p>
-          Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. It then opens full screen, like any
-          app.
+          {tx("Tap {share}, then {add}. It then opens full screen, like any app.", { share: <strong>{t("Share")}</strong>, add: <strong>{t("Add to Home Screen")}</strong> })}
         </p>
       )}
       {way === "frame" && (
         <p>
-          This page shows Forkcast inside another site, where it can't be installed. Open it on its own page, then
-          add it to your home screen from there. A kitchen started here may not come along.
+          {t("This page shows Forkcast inside another site, where it can't be installed. Open it on its own page, then add it to your home screen from there. A kitchen started here may not come along.")}
         </p>
       )}
       <div className="install-actions">
         {way === "offer" && (
           <button className="btn" onClick={install}>
-            Install Forkcast
+            {t("Install Forkcast")}
           </button>
         )}
         {way === "frame" && (
           <a className="btn" href={window.location.href} target="_blank" rel="noopener noreferrer">
-            Open Forkcast on its own
+            {t("Open Forkcast on its own")}
           </a>
         )}
         <button className="link" onClick={hide}>
-          Hide this
+          {t("Hide this")}
         </button>
       </div>
     </aside>

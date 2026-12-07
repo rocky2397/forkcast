@@ -1,53 +1,53 @@
 import { useState } from "react";
 import { api, type BurnEstimate, type WeightSummary } from "../api";
+import { decimal, locale, t, tx, whole } from "../i18n";
 
 /** D41: weigh-ins, the smoothed trend, and the path to the goal weight. */
 
-const kg = (n: number) => `${n.toLocaleString("en", { maximumFractionDigits: 1 })} kg`;
+const kg = (n: number) => `${decimal(n)} kg`;
 
 /** "late March": a projection from a few weeks of noisy weigh-ins isn't good
  *  to the day, and a day-exact date jumps with every weigh-in. */
 function roughDate(iso: string) {
   const d = new Date(`${iso}T12:00:00`);
-  const part = d.getDate() <= 10 ? "early" : d.getDate() <= 20 ? "mid" : "late";
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return `${part} ${d.toLocaleDateString("en-GB", { month: "long", ...(sameYear ? {} : { year: "numeric" }) })}`;
+  const month = d.toLocaleDateString(locale, { month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  return d.getDate() <= 10 ? t("early {month}", { month }) : d.getDate() <= 20 ? t("mid {month}", { month }) : t("late {month}", { month });
 }
 
 function statusText(w: WeightSummary): string | null {
   const p = w.projection;
   const pace = w.rate_kg_per_week;
-  const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
-  const paceText = pace == null ? "" : `${signed(pace)} kg a week`;
-  const planText = p ? `plan ${signed(p.planned_kg_per_week)}` : "";
+  const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+  const how = { pace: pace == null ? "" : signed(pace), plan: p ? signed(p.planned_kg_per_week) : "" };
   switch (w.status) {
     case "not_enough_data":
-      return "Weigh in a few times over the next week and Forkcast will show your pace.";
+      return t("Weigh in a few times over the next week and Forkcast will show your pace.");
     case "at_goal":
-      return "You're at your goal weight.";
+      return t("You're at your goal weight.");
     case "drifting":
-      return p ? `You're ${kg(Math.abs(p.remaining_kg))} from your goal.` : null;
+      return p ? t("You're {kg} from your goal.", { kg: kg(Math.abs(p.remaining_kg)) }) : null;
     case "ahead":
-      return `Ahead of plan: ${paceText} over the last 3 weeks (${planText}).`;
+      return t("Ahead of plan: {pace} kg a week over the last 3 weeks (plan {plan}).", how);
     case "on_track":
-      return `On track: ${paceText} over the last 3 weeks (${planText}).`;
+      return t("On track: {pace} kg a week over the last 3 weeks (plan {plan}).", how);
     case "behind":
-      return `Behind plan: ${paceText} over the last 3 weeks (${planText}).`;
+      return t("Behind plan: {pace} kg a week over the last 3 weeks (plan {plan}).", how);
     case "stalled":
-      return "No clear change over the last 3 weeks. That's common for a while: water can hide fat loss.";
+      return t("No clear change over the last 3 weeks. That's common for a while: water can hide fat loss.");
     default:
-      return pace == null ? null : `Your trend: ${paceText} over the last 3 weeks.`;
+      return pace == null ? null : t("Your trend: {pace} kg a week over the last 3 weeks.", how);
   }
 }
 
-const kcal = (n: number) => `${Math.round(n).toLocaleString("en")} kcal`;
+const kcal = (n: number) => `${whole(n)} kcal`;
 
 /** D65: one weigh-in spans no days yet, but it isn't nothing: say what's there. */
 function weighIns(count: number, span: number, needed: number): string {
-  if (count === 0) return `no weigh-ins yet (they need to spread over ${needed} days)`;
-  if (count === 1) return `1 weigh-in so far; the next ones should spread over ${needed} days`;
-  if (span === 0) return `${count} weigh-ins so far, to spread over ${needed} days`;
-  return `${count} weigh-ins spread over ${span} of the ${needed} days it needs`;
+  if (count === 0) return t("no weigh-ins yet (they need to spread over {needed} days)", { needed });
+  if (count === 1) return t("1 weigh-in so far; the next ones should spread over {needed} days", { needed });
+  if (span === 0) return t("{count} weigh-ins so far, to spread over {needed} days", { count, needed });
+  return t("{count} weigh-ins spread over {span} of the {needed} days it needs", { count, span, needed });
 }
 
 /** D45: what you burn, and whether it's learned yet. */
@@ -57,25 +57,30 @@ function BurnLine({ b }: { b: BurnEstimate }) {
     const span = Math.min(b.weigh_in_days, b.needed_span);
     return (
       <p className="weight-status burn-line">
-        <strong>What you burn: about {kcal(b.formula)} a day</strong>, from a formula for your body and activity. After
-        about two weeks of complete days and weigh-ins, Forkcast learns your real number from them. So far:{" "}
-        {days} of {b.needed_days} complete days, and {weighIns(b.weigh_ins ?? 0, span, b.needed_span)}.
+        <strong>{t("What you burn: about {kcal} a day", { kcal: kcal(b.formula) })}</strong>
+        {t(", from a formula for your body and activity. After about two weeks of complete days and weigh-ins, Forkcast learns your real number from them. So far: {days} of {needed} complete days, and {weighIns}.", {
+          days,
+          needed: b.needed_days,
+          weighIns: weighIns(b.weigh_ins ?? 0, span, b.needed_span),
+        })}
       </p>
     );
   }
   const weeks = Math.round(b.window_days / 7);
   return (
     <p className="weight-status burn-line">
-      <strong>What you burn: about {kcal(b.burn)} a day</strong>, learned from your meals and weigh-ins over the last{" "}
-      {weeks} weeks (the formula says {kcal(b.formula)}). Your targets use it.
+      <strong>{t("What you burn: about {kcal} a day", { kcal: kcal(b.burn) })}</strong>
+      {t(", learned from your meals and weigh-ins over the last {weeks} weeks (the formula says {kcal}). Your targets use it.", {
+        weeks,
+        kcal: kcal(b.formula),
+      })}{" "}
       {b.limited ? (
         <>
-          {" "}
-          Your log points to about {kcal(b.measured)}, but Forkcast moves at most 15% away from the formula.
-          {b.measured < b.formula && " If meals are missing from your log, what you burn looks lower than it is."}
+          {t("Your log points to about {kcal}, but Forkcast moves at most 15% away from the formula.", { kcal: kcal(b.measured) })}{" "}
+          {b.measured < b.formula && t("If meals are missing from your log, what you burn looks lower than it is.")}
         </>
       ) : (
-        b.trust < 0.7 && " It leans on the formula until there's more data."
+        b.trust < 0.7 && t("It leans on the formula until there's more data.")
       )}
     </p>
   );
@@ -98,19 +103,20 @@ function Chart({ w }: { w: WeightSummary }) {
   const plotH = 124; // room for the date labels underneath
   const sx = (d: number) => 8 + ((d - x0) / (x1 - x0)) * (W - 16);
   const sy = (v: number) => 8 + ((y1 - v) / (y1 - y0)) * (plotH - 16);
-  const short = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const short = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" });
   const trend = entries.map((e) => `${sx(day(e.date)).toFixed(1)},${sy(e.trend_kg).toFixed(1)}`).join(" ");
   const last = entries[entries.length - 1];
   const label =
-    `Weight chart: ${entries.length} weigh-ins, trend ${w.trend_kg} kg` +
-    (goal != null ? `, goal ${goal} kg${w.projection?.plan_date ? ` by ${roughDate(w.projection.plan_date)}` : ""}` : "");
+    t("Weight chart: {n} weigh-ins, trend {kg}", { n: entries.length, kg: kg(w.trend_kg ?? last.trend_kg) }) +
+    (goal != null ? `, ${t("goal {kg}", { kg: kg(goal) })}` : "") +
+    (w.projection?.plan_date ? ` (${roughDate(w.projection.plan_date)})` : "");
   return (
     <svg className="weight-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       {goal != null && (
         <>
           <line className="goal-line" x1={8} x2={W - 8} y1={sy(goal)} y2={sy(goal)} />
           <text className="goal-label" x={10} y={sy(goal) - 5}>
-            Goal {kg(goal)}
+            {t("Goal {kg}", { kg: kg(goal) })}
           </text>
         </>
       )}
@@ -131,7 +137,7 @@ function Chart({ w }: { w: WeightSummary }) {
         {short(entries[0].date)}
       </text>
       <text className="goal-label" x={W - 8} y={H - 2} textAnchor="end">
-        {w.projection?.plan_date ? `${short(w.projection.plan_date)} (plan)` : short(w.today)}
+        {w.projection?.plan_date ? t("{date} (plan)", { date: short(w.projection.plan_date) }) : short(w.today)}
       </text>
     </svg>
   );
@@ -149,7 +155,7 @@ export function WeightCard({ initial, onChange }: { initial: WeightSummary; onCh
     if (!n) return;
     // D58: the app's own words, not the browser's (which spoke German in an English app).
     if (n < 35 || n > 250) {
-      setError("Enter a weight between 35 and 250 kg.");
+      setError(t("Enter a weight between 35 and 250 kg."));
       return;
     }
     setBusy(true);
@@ -177,7 +183,8 @@ export function WeightCard({ initial, onChange }: { initial: WeightSummary; onCh
   return (
     <section className="weight-card" aria-labelledby="weight-title">
       <h2 id="weight-title" className="section-title">
-        Weight{w.trend_kg != null && <span className="weight-now"> · trend {kg(w.trend_kg)}</span>}
+        {t("Weight")}
+        {w.trend_kg != null && <span className="weight-now"> · {t("trend {kg}", { kg: kg(w.trend_kg) })}</span>}
       </h2>
       <Chart w={w} />
       {status && <p className="weight-status">{status}</p>}
@@ -185,16 +192,16 @@ export function WeightCard({ initial, onChange }: { initial: WeightSummary; onCh
         <p className="weight-dates">
           {p.actual_date && (
             <>
-              At this pace: <strong>{kg(p.goal_kg)} around {roughDate(p.actual_date)}</strong>.{" "}
+              {tx("At this pace: {when}.", { when: <strong>{t("{kg} around {date}", { kg: kg(p.goal_kg), date: roughDate(p.actual_date) })}</strong> })}{" "}
             </>
           )}
-          {p.plan_date && <>The plan says {roughDate(p.plan_date)}.</>}
+          {p.plan_date && <>{t("The plan says {date}.", { date: roughDate(p.plan_date) })}</>}
         </p>
       )}
       {w.burn && <BurnLine b={w.burn} />}
       {w.too_fast && (
         <p className="weight-status warn-text">
-          You're losing more than 1% of your weight a week. Faster isn't better: it costs muscle and is hard to keep up.
+          {t("You're losing more than 1% of your weight a week. Faster isn't better: it costs muscle and is hard to keep up.")}
         </p>
       )}
       <form
@@ -206,31 +213,30 @@ export function WeightCard({ initial, onChange }: { initial: WeightSummary; onCh
         }}
       >
         <label>
-          <span className="visually-hidden">Today's weight in kg</span>
+          <span className="visually-hidden">{t("Today's weight in kg")}</span>
           <input
             type="number"
             inputMode="decimal"
             step={0.1}
             min={35}
             max={250}
-            placeholder={loggedToday ? "Weighed in today" : "Today's weight, kg"}
+            placeholder={loggedToday ? t("Weighed in today") : t("Today's weight, kg")}
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
         <button type="submit" className="btn secondary" disabled={busy || !value}>
-          Log weight
+          {t("Log weight")}
         </button>
       </form>
       {error && <p className="feedback error">{error}</p>}
       <p className="progress-hint">
-        Weigh in the same way each time, ideally in the morning. The line is a smoothed trend, so a day's water or salt
-        doesn't throw it off; your daily target follows the trend.
+        {t("Weigh in the same way each time, ideally in the morning. The line is a smoothed trend, so a day's water or salt doesn't throw it off; your daily target follows the trend.")}
         {w.entries.length > 0 && (
           <>
             {" "}
             <button type="button" className="link-button" onClick={undoLast}>
-              Undo last weigh-in
+              {t("Undo last weigh-in")}
             </button>
           </>
         )}

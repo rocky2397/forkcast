@@ -1,15 +1,16 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { api, type Food, type FoodLookup, type LinePart } from "../api";
+import { api, pretty, type Food, type FoodLookup, type LinePart } from "../api";
 import { CloseIcon } from "../Icons";
 import { amountOf, cap, formOf, gramsOf, partTotals, totalsOf, unitLabel, type Part } from "../mealParts";
+import { decimal, t, tx, whole as fmt } from "../i18n";
+import { macroLine } from "../format";
 
-const fmt = (n: number) => Math.round(n).toLocaleString("en");
 
 const PRODUCT_SOURCE = {
-  openfoodfacts: "from Open Food Facts",
-  label: "read from the label",
-  saved: "saved from your earlier scan",
-  logged: "as you logged it", // D56: editing a logged meal
+  openfoodfacts: t("Per 100 g from Open Food Facts"),
+  label: t("Per 100 g read from the label"),
+  saved: t("Per 100 g saved from your earlier scan"),
+  logged: t("Per 100 g as you logged it"), // D56: editing a logged meal
   typed: "", // D73: a meal typed in as numbers; its row says so itself
 } as const;
 
@@ -108,12 +109,12 @@ export function MealBuilder({
   return (
     <div className="builder">
       <label className="field" htmlFor="builder-query">
-        Add an ingredient
+        {t("Add an ingredient")}
       </label>
       <div className="add-row builder-add">
         <input
           id="builder-query"
-          placeholder="e.g. 2 eggs, 50 g oats"
+          placeholder={t("e.g. 2 eggs, 50 g oats")}
           maxLength={200}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -126,7 +127,7 @@ export function MealBuilder({
           }}
         />
         <button type="button" onClick={() => add(query)} disabled={busy || !query.trim()}>
-          {busy ? "…" : "Add"}
+          {busy ? "…" : t("Add")}
         </button>
       </div>
       {miss && (
@@ -134,23 +135,22 @@ export function MealBuilder({
           {miss.error
             ? miss.error
             : miss.canonical
-            ? `No nutrition values for ${miss.canonical.replace(/_/g, " ")} yet. ` +
+            ? t("No nutrition values for {food} yet.", { food: pretty(miss.canonical) }) +
+              " " +
               (parts.length > 0
-                ? "Log it as a meal of its own: scan its barcode or type its numbers."
-                : "Scan its barcode or type the meal's numbers below instead.")
-            : `Couldn't find "${miss.query}". Try another word, in English or German.`}
+                ? t("Log it as a meal of its own: scan its barcode or type its numbers.")
+                : t("Scan its barcode or type the meal's numbers below instead."))
+            : t("Couldn't find “{word}”. Try another word, in English or German.", { word: miss.query })}
           {miss.suggestions.length > 0 && (
             <>
-              {" "}Did you mean{" "}
-              {miss.suggestions.map((s, i) => (
+              {" "}{tx("Did you mean {foods}?", { foods: miss.suggestions.map((s, i) => (
                 <span key={s.canonical}>
-                  {i > 0 && (i === miss.suggestions.length - 1 ? " or " : ", ")}
+                  {i > 0 && (i === miss.suggestions.length - 1 ? ` ${t("or")} ` : ", ")}
                   <button type="button" className="link-button" onClick={() => add(s.name)}>
                     {s.name}
                   </button>
                 </span>
-              ))}
-              ?
+              )) })}
             </>
           )}
         </p>
@@ -161,7 +161,7 @@ export function MealBuilder({
         <ul className="builder-list">
           {parts.map((p, i) => {
             const form = formOf(p);
-            const t = partTotals(p);
+            const sum = partTotals(p);
             const whole = p.product?.source === "typed"; // D73: counted in whole meals only
             // D65: a dish's note heads its own rows, not the whole list.
             const firstOfDish = p.dish && parts[i - 1]?.dish !== p.dish;
@@ -169,18 +169,18 @@ export function MealBuilder({
               <Fragment key={i}>
               {firstOfDish && (
                 <li className="builder-dish">
-                  A typical {p.dish}. Change any amount that's different.
+                  {t("A typical {dish}. Change any amount that's different.", { dish: p.dish })}
                 </li>
               )}
               <li className="builder-item">
                 <div className="builder-head">
                   <strong>{p.product ? p.food.name : cap(p.food.name)}</strong>
-                  <span className="builder-kcal">{fmt(t.calories)} kcal</span>
+                  <span className="builder-kcal">{fmt(sum.calories)} kcal</span>
                   <button
                     type="button"
                     className="remove"
                     onClick={() => onChange(parts.filter((_, j) => j !== i))}
-                    aria-label={`Remove ${p.food.name}`}
+                    aria-label={t("Remove {name}", { name: p.food.name })}
                   >
                     <CloseIcon size={16} />
                   </button>
@@ -191,32 +191,32 @@ export function MealBuilder({
                     inputMode="decimal"
                     min="0"
                     step="any"
-                    aria-label={`How much ${p.food.name}`}
+                    aria-label={t("How much {name}", { name: p.food.name })}
                     value={p.amount}
                     onChange={(e) => update(i, { amount: e.target.value })}
                   />
                   <select
-                    aria-label={`Unit for ${p.food.name}`}
+                    aria-label={t("Unit for {name}", { name: p.food.name })}
                     value={p.unit}
                     onChange={(e) => update(i, { unit: Number(e.target.value) })}
                   >
                     {!whole && <option value={-1}>g</option>}
                     {form.portions.map((o, k) => (
                       <option key={o.label} value={k}>
-                        {whole ? "× meal" : unitLabel(o.label, o.grams)}
+                        {whole ? t("× meal") : unitLabel(o.label, o.grams)}
                       </option>
                     ))}
                   </select>
                   {!p.product && p.food.variants && (
                     <select
                       className="form-select"
-                      aria-label={`Fat level: ${p.food.name}`}
+                      aria-label={t("Fat level: {name}", { name: p.food.name })}
                       value={p.food.canonical}
                       onChange={(e) => switchFood(i, e.target.value)}
                     >
                       {p.food.variants.map((v) => (
                         <option key={v.canonical} value={v.canonical}>
-                          {cap(v.name)}, {v.fat_g.toLocaleString("en")}% fat
+                          {t("{name}, {n}% fat", { name: cap(v.name), n: decimal(v.fat_g) })}
                         </option>
                       ))}
                     </select>
@@ -224,38 +224,38 @@ export function MealBuilder({
                   {(p.food.cooked || p.food.canned) && (
                     <select
                       className="form-select"
-                      aria-label={`Weighed raw or cooked: ${p.food.name}`}
+                      aria-label={t("Weighed raw or cooked: {name}", { name: p.food.name })}
                       value={p.canned ? "canned" : p.cooked ? "cooked" : "raw"}
                       onChange={(e) =>
                         update(i, { cooked: e.target.value === "cooked", canned: e.target.value === "canned", unit: -1 })
                       }
                     >
-                      <option value="raw">weighed dry or raw</option>
-                      {p.food.cooked && <option value="cooked">weighed cooked</option>}
+                      <option value="raw">{t("weighed dry or raw")}</option>
+                      {p.food.cooked && <option value="cooked">{t("weighed cooked")}</option>}
                       {/* D64: canned beans hold more water than ones boiled from dry. */}
-                      {p.food.canned && <option value="canned">from a can, drained</option>}
+                      {p.food.canned && <option value="canned">{t("from a can, drained")}</option>}
                     </select>
                   )}
                 </div>
-                {p.fromLast && <span className="builder-last">Same as last time. Change it to what you had.</span>}
+                {p.fromLast && <span className="builder-last">{t("Same as last time. Change it to what you had.")}</span>}
                 {/* D60: "10" next to "× tbsp" is often 10 g meant; say what it is and offer grams. */}
                 {!whole && p.unit >= 0 && Number(p.amount.replace(",", ".")) >= 10 && (
                   <span className="builder-last">
-                    That's {fmt(gramsOf(p))} g.{" "}
+                    {t("That's {n} g.", { n: fmt(gramsOf(p)) })}{" "}
                     <button type="button" className="link-button" onClick={() => update(i, { unit: -1 })}>
-                      Meant {p.amount} g?
+                      {t("Meant {n} g?", { n: p.amount })}
                     </button>
                   </span>
                 )}
                 <span className="builder-source">
                   {whole ? (
-                    "Your numbers for the whole meal"
+                    t("Your numbers for the whole meal")
                   ) : p.product ? (
-                    `Per 100 g ${PRODUCT_SOURCE[p.product.source]}`
+                    PRODUCT_SOURCE[p.product.source]
                   ) : (
                     <>
                       {form.source === "openfoodfacts" ? "Open Food Facts" : "USDA"}: {form.usda}
-                      {!p.food.checked && " · matched by name only, check it's the right food"}
+                      {!p.food.checked && ` · ${t("matched by name only, check it's the right food")}`}
                     </>
                   )}
                 </span>
@@ -267,8 +267,7 @@ export function MealBuilder({
       )}
       {parts.length > 0 && (
         <p className="builder-total">
-          Together: {fmt(total.calories)} kcal · {fmt(total.protein_g)} g protein · {fmt(total.carbs_g)} g carbs ·{" "}
-          {fmt(total.fat_g)} g fat
+          {t("Together: {macros}", { macros: macroLine(total) })}
         </p>
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "./i18n";
 
 /** The "?" that reopens a screen's guide (see useGuide). */
 export function HelpButton({
@@ -44,7 +45,7 @@ export function Guide({
         ))}
       </dl>
       <button className="btn guide-close" onClick={onClose}>
-        Got it
+        {t("Got it")}
       </button>
     </section>
   );
@@ -54,11 +55,11 @@ export function Guide({
 export function GuideHint({ onOpen, onDismiss }: { onOpen: () => void; onDismiss: () => void }) {
   return (
     <p className="guide-hint">
-      New here?{" "}
+      {t("New here?")}{" "}
       <button type="button" className="link-button" onClick={onOpen}>
-        See how this page works
+        {t("See how this page works")}
       </button>
-      <button type="button" className="guide-hint-close" onClick={onDismiss} aria-label="Hide this tip">
+      <button type="button" className="guide-hint-close" onClick={onDismiss} aria-label={t("Hide this tip")}>
         ×
       </button>
     </p>

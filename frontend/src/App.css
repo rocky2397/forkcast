@@ -45,6 +45,19 @@
   border-bottom-color: var(--ink);
 }
 
+/* D80: the other language, at the end of the top bar and on the first screen. */
+.lang-switch {
+  margin-left: auto;
+  min-height: 44px;
+  margin-block: -8px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.intro .lang-switch { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 20px; margin: 0; }
+
 main.main {
   flex: 1;
   width: 100%;
@@ -64,7 +77,8 @@ main.main {
   background: var(--bg);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 .tabbar button {
   background: none;
@@ -383,7 +397,8 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 .stats {
   margin: 24px 0 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(max-content, 1fr)); /* "Kohlenhydrate" is wider than its number */
+  column-gap: 8px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -524,6 +539,10 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 .inventory-list li { text-transform: capitalize; }
 .meal-main { flex: 1; min-width: 0; padding: 8px 0; }
 .meal-name { display: block; font-family: var(--font-display); font-size: 17px; text-transform: capitalize; }
+/* D80: German capitalises its nouns itself; "Nudeln Mit Pesto" would be wrong. */
+.inventory-list li:lang(de), .meal-name:lang(de), .shopping-name:lang(de), .scan-name:lang(de) { text-transform: none; }
+.item-text:lang(de)::first-letter, .meal-name:lang(de)::first-letter,
+.shopping-name:lang(de)::first-letter, .scan-name:lang(de)::first-letter { text-transform: uppercase; }
 .meal-macros { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 .meters { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
@@ -573,7 +592,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   width: 100%;
   margin: 0 auto;
 }
-.login h1, .intro h1 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 40px; letter-spacing: -0.015em; }
+.login h1, .intro h1 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 40px; line-height: 1.15; letter-spacing: -0.015em; }
 .login-intro, .intro-tagline { margin: 0 0 8px; color: var(--ink-2); font-size: 16px; }
 .login-error { color: var(--accent); }
 .intro-steps { list-style: none; margin: 8px 0 16px; padding: 0; display: flex; flex-direction: column; gap: 20px; }
@@ -855,13 +874,13 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 
 /* --- Kitchen -------------------------------------------------------------- */
 
-.kitchen-actions { display: grid; gap: 16px; margin: 20px 0 16px; }
+.kitchen-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 20px 0 16px; }
 @media (min-width: 960px) {
   .kitchen-actions { grid-template-columns: minmax(220px, 280px) minmax(0, 520px); align-items: start; }
   .kitchen-actions .scan-block { margin-top: 22px; }
 }
 .scan-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
-.scan-block { display: grid; gap: 10px; }
+.scan-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .scan-block .feedback { margin: 0; }
 .sample-fridge { width: 100%; }
 .add-form .add-row { margin: 6px 0 0; }

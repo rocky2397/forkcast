@@ -15,9 +15,9 @@ tells you what to buy to unlock more.
   recipes you can really cook: 65% → 92%. Suggested swaps a cook would use:
   33% → 95%. A typed German food within 10% of the calories on its pack:
   64% → 76%. [How the tests work](#evaluation)
-- **Decisions in writing.** 79 product decisions, each with the options turned
+- **Decisions in writing.** 80 product decisions, each with the options turned
   down and why ([APP_DECISIONS.md](APP_DECISIONS.md)).
-- **Built to ship.** 599 tests and a browser test of a first visit on every
+- **Built to ship.** 627 tests and a browser test of a first visit on every
   change, a check of the live demo after every deploy, and no serious
   accessibility problems on any screen.
 - **Built with AI.** Claude Code wrote most of the code; the product calls
@@ -30,7 +30,8 @@ you and saved for your browser, so it is still there when you come back. It is d
 or at once with "Delete my data". Photo and label scanning work there too, up
 to 10 scans a day. After two days without visitors the server sleeps, and the
 next visit takes about a minute while it wakes up. On a phone it can go on the
-home screen and then opens full screen, like any app; Cook says how. Usage is
+home screen and then opens full screen, like any app; Cook says how. A German
+browser gets it [in German](#in-german). Usage is
 counted only as [anonymous totals](https://www.forkcast.si/stats).
 
 <p align="center"><img src="docs/screenshots/demo.gif" width="300" alt="A 40-second walkthrough on a phone: the welcome (what you get, three steps a day, the profile typed in, and the day it gives: calories and protein), the meal picks on Cook, adding avocado and lime to the kitchen, the recipe list naming the cooked dish each recipe is like, its help panel explaining the coloured dots, a recipe one ingredient away that suggests red onion for the missing shallot, "I'm cooking this" and cook mode one step at a time, and the Progress screen with the recipe pinned and calories and macros left"></p>
@@ -39,7 +40,7 @@ counted only as [anonymous totals](https://www.forkcast.si/stats).
 
 | Cook | Recipes | Recipe | Worth buying | Progress | Kitchen |
 |---|---|---|---|---|---|
-| <img src="docs/screenshots/cook.jpg" width="140" alt="Cook, the home screen on a phone: what's for lunch, calories, protein, carbs and fat left today, the recipe being cooked, the fridge (how many things are in the kitchen and on the shopping list, a scan button and See what's in your fridge) and the three meals that fit best"> | <img src="docs/screenshots/recipes.jpg" width="140" alt="Recipe feed on a phone: tabs for cookable now, one away and two away; each recipe shows coloured dots for its main ingredients, how many you have, which cooked dish it is like (“Like your Foil Chicken Casserole for 1”), whether it fits what's left today, and a link down to what is worth buying"> | <img src="docs/screenshots/recipe.jpg" width="140" alt="Recipe page: title, a three-line author's note with Read more, calories and macros, and the ingredients you already have"> | <img src="docs/screenshots/shopping.jpg" width="140" alt="Worth buying, for someone losing weight: yeast unlocks 238 recipes, then onion 90 more, then baking powder 131 more, each with example dishes, and a note that desserts are not counted"> | <img src="docs/screenshots/today.jpg" width="140" alt="Progress, your day: a ring with calories left, protein, carbs and fat bars with grams to go, and today's meals"> | <img src="docs/screenshots/kitchen.jpg" width="140" alt="Kitchen, one tap from Cook: a scan button, an add-by-name field, the shopping list and the ingredients grouped by kind"> |
+| <img src="docs/screenshots/cook.jpg" width="140" alt="Cook, the home screen on a phone: what's for dinner, calories, protein, carbs and fat left today, the fridge (how many things are in the kitchen, a scan button and See what's in your fridge) and the three meals that fit best"> | <img src="docs/screenshots/recipes.jpg" width="140" alt="Recipe feed on a phone: tabs for cookable now, one away and two away; each recipe shows coloured dots for its main ingredients, how many you have, which cooked dish it is like (“Like your Foil Chicken Casserole for 1”), whether it fits what's left today, and a link down to what is worth buying"> | <img src="docs/screenshots/recipe.jpg" width="140" alt="Recipe page: title, a three-line author's note with Read more, calories and macros, and the ingredients you already have"> | <img src="docs/screenshots/shopping.jpg" width="140" alt="Worth buying, for someone losing weight: yeast unlocks 238 recipes, then onion 90 more, then baking powder 131 more, each with example dishes, and a note that desserts are not counted"> | <img src="docs/screenshots/today.jpg" width="140" alt="Progress, your day: a ring with calories left, protein, carbs and fat bars with grams to go, and today's meals"> | <img src="docs/screenshots/kitchen.jpg" width="140" alt="Kitchen, one tap from Cook: a scan button, an add-by-name field, the shopping list and the ingredients grouped by kind"> |
 | Fridge, pick, ate it | What you can cook, best first | What you have, and one-tap fixes | Three buys that unlock the most | Calories and macros left | What Forkcast matches against |
 
 ### Goals and progress
@@ -95,6 +96,34 @@ comparison.
 8. **A shopping list.** What ran out, what a recipe is missing and the "worth
    buying" picks go on it in one tap; ticking what you bought moves it into
    the kitchen (D71).
+
+### In German
+
+A browser set to German gets the whole app in German; the top bar switches to
+the other language, and [this link](https://www.forkcast.si/?lang=de) opens it
+in German for anyone.
+
+<p align="center"><img src="docs/screenshots/german-cook.jpg" width="250" alt="Cook in German: “Was gibt's zum Abendessen?”, 289 kcal left today, 25 ingredients in the kitchen, and the meals that fit, the first “Knuspriges Parmesan-Hähnchen aus dem Ofen”"> <img src="docs/screenshots/german-recipe.jpg" width="250" alt="A recipe in German: “Knuspriges Parmesan-Hähnchen aus dem Ofen”, calories and macros, and its ingredients, all in the kitchen"></p>
+
+The 87,861 recipes are in English, so this is more than translated buttons:
+
+- **Recipes: 935 of them so far.** The ones closest to an everyday kitchen were
+  translated first, title, ingredients and method, and the German app suggests
+  only those. Mixing in the English ones would have given more choice and a
+  worse app. More follow in batches.
+- **Ingredients: all 1,809.** "Paprika" shows why a word list isn't enough: to
+  a German it is the vegetable, in an American recipe the spice. So typed words
+  are read in the visitor's language, and an ingredient the app already knows
+  is never read again.
+- **No translating while you use it.** Claude translated everything once, and it
+  ships with the app. That makes it free to run, as fast as English, and the
+  same text for everyone, so a mistake can be found and fixed. A check compares
+  every number in the German steps with the English ones; recipes whose source
+  text was broken were left out.
+- **It can't fall behind.** Every text on screen goes through one function. The
+  build fails if one has no German or isn't wrapped, and the browser test walks
+  through the German app looking for leftover English and for words too long
+  for a phone (D80).
 
 ### The ingredient map
 
@@ -474,9 +503,9 @@ hard for any method. Details:
 - **Corpus:** 87,861 recipes and ~794k ingredient rows, with per-serving
   nutrition.
 - **Vision cost:** about $0.005 per Haiku scan. Barcode lookups cost nothing.
-- **Tests:** 599 pytest tests in about three seconds, offline and without the
+- **Tests:** 627 pytest tests in about three seconds, offline and without the
   corpus, frontend lint and build, and a browser smoke test of a first visit,
-  all in CI. 55 of the pytest tests need the Epicure weights; CI caches them and
+  all in CI. 56 of the pytest tests need the Epicure weights; CI caches them and
   fails rather than skip those tests.
 
 ## Design
@@ -508,7 +537,7 @@ current screens have none.
 ## Design decisions
 
 Every non-obvious choice is logged with its alternatives and why they were
-rejected: 79 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
+rejected: 80 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
 [`EPICURE_PAPER_NOTES.md`](EPICURE_PAPER_NOTES.md) covers what the embeddings
 can and cannot do. A few that shaped the app:
 
@@ -567,7 +596,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The 55 tests that need the Epicure weights (swaps and taste ranking) skip
+The 56 tests that need the Epicure weights (swaps, taste ranking and ingredient names) skip
 themselves locally unless the weights are cached. CI downloads and caches
 them first and sets `FORKCAST_REQUIRE_EMBEDDINGS=1`, so there a missing
 download fails the run instead of quietly skipping them. The suite runs with
@@ -588,7 +617,7 @@ label reader faked, the rest real) added to a meal with a banana, a product that
 everyday words, a line with amounts and a dish, fat levels and a can, German
 spoons and a typo, double taps, editing a meal, Undo, servings and an earlier
 day, the calmer screens and recipe notes from the UX reviews, the back button,
-a lost connection, "Done for today", a weigh-in and a reload.
+a lost connection, "Done for today", a weigh-in, the same app in German and a reload.
 It fails if a screen doesn't show what it should, on any JavaScript or
 console error, on any API error, and on a serious accessibility problem
 (axe-core) on any screen. Breaking the app on purpose (a renamed API field,

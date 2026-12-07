@@ -19,8 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
-from . import adaptive, auth, demo, embeddings, foods, goals, metric, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
+from . import adaptive, auth, demo, embeddings, foods, goals, lang, metric, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
 from .food_classes import NAME_TO_CLASS
+from .lang import tr
 from .db import connect, current_db
 from .normalize import Normalizer, packaged
 
@@ -90,7 +91,7 @@ app = FastAPI(title="Forkcast API", lifespan=lifespan)
 # Paths reachable without a session: the login exchange itself, the health
 # check, and the static frontend (the SPA shell has to load to *render* the
 # login screen — the data behind it is what's guarded).
-_OPEN_PATHS = {"/api/login", "/api/logout", "/api/session", "/health"}
+_OPEN_PATHS = {"/api/login", "/api/logout", "/api/session", "/api/names", "/health"}
 
 
 @app.middleware("http")
@@ -106,7 +107,8 @@ async def require_session(request: Request, call_next):
 @app.middleware("http")
 async def demo_kitchen(request: Request, call_next):
     """Public demo (D32): run each API request against the visitor's own kitchen."""
-    if not demo.enabled() or not request.url.path.startswith("/api/"):
+    path = request.url.path
+    if not demo.enabled() or not path.startswith("/api/") or path == "/api/names":  # D80: the same for everyone
         return await call_next(request)
     kitchen_id, path, created = await run_in_threadpool(demo.kitchen, request.headers.get(demo.HEADER))
     token = current_db.set(path)
@@ -142,6 +144,16 @@ async def demo_kitchen(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def speak(request: Request, call_next):
+    """D80: answer in the language the app is in."""
+    token = lang.current.set(lang.pick(request.headers.get(lang.HEADER)))
+    try:
+        return await call_next(request)
+    finally:
+        lang.current.reset(token)
+
+
 # Added after the gate so it wraps it: CORS headers must be present on the
 # 401 too, or a cross-origin caller sees an opaque network error instead.
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
@@ -157,6 +169,13 @@ if not auth.required():
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+
+@app.get("/api/names")
+def german_names(response: Response):
+    """D80: the ingredients' German names, for the German app."""
+    response.headers["cache-control"] = "public, max-age=3600"
+    return lang.names()
 
 
 @app.get("/health")
@@ -222,10 +241,10 @@ def login(body: Login, request: Request, response: Response):
         return {"authenticated": True}
     client = request.client.host if request.client else "unknown"
     if auth.rate_limited(client):
-        raise HTTPException(429, "too many attempts — wait a few minutes")
+        raise HTTPException(429, tr("too many attempts — wait a few minutes"))
     if not auth.check_password(body.password):
         auth.record_attempt(client)
-        raise HTTPException(401, "wrong password")
+        raise HTTPException(401, tr("wrong password"))
     auth.clear_attempts(client)
     response.set_cookie(auth.COOKIE, auth.issue_token(), **auth.cookie_kwargs())
     return {"authenticated": True}
@@ -263,9 +282,12 @@ def ingredient_neighbors(
 
 class InventoryAdd(BaseModel):
     # D66: bounded like the meal box: 50 names of up to 100 characters.
-    items: list[str] = Field(max_length=50)
+    items: list[str] = Field(default_factory=list, max_length=50)
+    # D80: ingredients the app already knows, not typed: "paprika" is the spice
+    # here, though a German who types it means the vegetable.
+    keys: list[str] = Field(default_factory=list, max_length=50)
 
-    @field_validator("items")
+    @field_validator("items", "keys")
     @classmethod
     def _short(cls, v: list[str]) -> list[str]:
         if any(len(x) > 100 for x in v):
@@ -278,8 +300,11 @@ def get_inventory():
     with connect() as con:
         rows = con.execute("SELECT canonical, added_at FROM inventory ORDER BY canonical").fetchall()
     # family: the food class (D28), so the kitchen screen can group and colour items
-    return {"items": [{**dict(r), "family": NAME_TO_CLASS.get(r["canonical"]),
-                       "name": foods.kitchen_label(r["canonical"])} for r in rows]}
+    items = [{**dict(r), "family": NAME_TO_CLASS.get(r["canonical"]), "name": foods.kitchen_label(r["canonical"])}
+             for r in rows]
+    if lang.german():  # sorted by the names on screen
+        items.sort(key=lambda i: i["name"].lower().translate(str.maketrans("äöü", "aou")))
+    return {"items": items}
 
 
 @app.post("/api/inventory")
@@ -287,8 +312,8 @@ def add_inventory(body: InventoryAdd, source: Literal["recipe"] | None = None):
     added, unknown, already = [], [], []
     with connect() as con:
         have = {r["canonical"] for r in con.execute("SELECT canonical FROM inventory")}
-        for raw in body.items:
-            canonical = foods.kitchen_match(normalizer, raw)
+        known = [(k, k if foods.recipe_word(k) else None) for k in body.keys]
+        for raw, canonical in known + [(x, foods.kitchen_match(normalizer, x)) for x in body.items]:
             if canonical is None:
                 unknown.append(raw)
                 continue
@@ -347,20 +372,22 @@ def recipe_detail(recipe_id: int):
     cands = [c for c in inv if c not in in_recipe]
     original = metric.rejoin(_json.loads(r["steps"] or "[]"))
     steps = metric.to_metric(original)  # D79: °C, g, ml and cm
+    converted = steps != original
+    in_german = lang.steps(recipe_id)  # D80: translated from the metric ones
     return {
         "id": r["id"],
-        "name": r["name"],
+        "name": lang.recipe_name(recipe_id, r["name"]),
         "minutes": r["minutes"],
-        "description": r["description"],
-        "steps": steps,
-        "converted": steps != original,
+        "description": None if in_german else r["description"],
+        "steps": in_german or steps,
+        "converted": converted,
         "calories": r["calories"],
         "protein_g": r["protein_g"],
         "carbs_g": r["carbs_g"],
         "fat_g": r["fat_g"],
         "ingredients": [
             {
-                "raw": i["raw"],
+                "raw": lang.line(i["raw"], i["canonical"]) if in_german else i["raw"],
                 "canonical": i["canonical"],
                 "in_inventory": bool(i["in_inventory"]),
                 "staple": i["canonical"] in recipes.STAPLES,
@@ -406,15 +433,15 @@ def _logged_at(value: str | None) -> str | None:
     try:
         t = datetime.fromisoformat(value)
     except ValueError:
-        raise HTTPException(422, "That time couldn't be read.") from None
+        raise HTTPException(422, tr("That time couldn't be read.")) from None
     if t.tzinfo is None:
-        raise HTTPException(422, "The time needs its offset from UTC.")
+        raise HTTPException(422, tr("The time needs its offset from UTC."))
     utc = t.astimezone(timezone.utc).replace(tzinfo=None)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if utc > now + timedelta(minutes=10):
-        raise HTTPException(422, "A meal can't be logged in the future.")
+        raise HTTPException(422, tr("A meal can't be logged in the future."))
     if utc < now - timedelta(days=60):
-        raise HTTPException(422, "Meals can be logged up to 60 days back.")
+        raise HTTPException(422, tr("Meals can be logged up to 60 days back."))
     return utc.strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -531,7 +558,9 @@ def add_to_list(body: ListAdd):
     with connect() as con:
         on = {r["canonical"] for r in con.execute("SELECT canonical FROM shopping_list")}
         for raw in body.items:
-            c = foods.kitchen_match(normalizer, raw)
+            # D80: unless typed, the app sent an ingredient it knows ("paprika" is the spice then)
+            known = body.reason != "typed" and foods.recipe_word(raw)
+            c = raw if known else foods.kitchen_match(normalizer, raw)
             if c is None:
                 unknown.append(raw)
             elif c in on:
@@ -632,6 +661,7 @@ def _annotate_like_your(con, results: list[dict], matches: dict, profile) -> Non
     names = dict(con.execute(
         f"SELECT id, name FROM recipes WHERE id IN ({','.join('?' * len(ids))})", ids
     ).fetchall()) if ids else {}
+    names = {i: lang.recipe_name(i, n) for i, n in names.items()}
     names.update(profile.names)
     for r in results:
         d = named.get(r["id"])
@@ -727,10 +757,10 @@ def _annotate_subs(con, results: list[dict]) -> None:
 
 async def _read_photo(photo: UploadFile) -> bytes:
     if photo.content_type not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
-        raise HTTPException(415, f"unsupported image type: {photo.content_type}")
+        raise HTTPException(415, tr("unsupported image type: {kind}", kind=photo.content_type))
     raw = await photo.read()
     if len(raw) > 20_000_000:
-        raise HTTPException(413, "image too large")
+        raise HTTPException(413, tr("image too large"))
     return raw
 
 
@@ -744,7 +774,7 @@ def _proposals(items) -> list[dict]:
     by_canonical: dict[str, dict] = {}
     for item in items:
         canonical = packaged(normalizer, item.name)  # D35: read off a product
-        p = {"seen": item.name, "quantity": item.quantity, "confidence": item.confidence,
+        p = {"seen": lang.seen(item.name, canonical), "quantity": lang.quantity(item.quantity), "confidence": item.confidence,
              "canonical": canonical, "sure": item.confidence >= vision.SURE_LINE}
         if canonical and canonical in by_canonical:
             if item.confidence > by_canonical[canonical]["confidence"]:
@@ -766,7 +796,7 @@ def vision_sample():
     if demo.enabled():
         stats.event("sample_fridge_used")
     items = [vision.SeenItem(**i) for i in data["items"]]
-    return {"proposals": _proposals(items), "photo": data["photo"], "credit": data["credit"]}
+    return {"proposals": _proposals(items), "photo": data["photo"], "credit": tr(data["credit"])}
 
 
 @app.post("/api/vision/scan")
@@ -775,17 +805,17 @@ async def vision_scan(photo: UploadFile = File(...)):
     if demo.enabled():
         stats.event("photo_scan_tried")
         if not demo.scanning():
-            raise HTTPException(403, demo.SCAN_OFF)
+            raise HTTPException(403, tr(demo.SCAN_OFF))
         refused = demo.take_scan(demo.current_id.get())  # D38: caps
         if refused:
-            raise HTTPException(429, refused)
+            raise HTTPException(429, tr(refused))
     from . import vision
 
     raw = await _read_photo(photo)
     try:
         result = vision.extract_items(raw, photo.content_type)
     except Exception as e:  # surface API failures as a clean 502
-        raise HTTPException(502, f"vision extraction failed: {e}")
+        raise HTTPException(502, tr("The photo couldn't be read: {why}", why=e))
     return {"proposals": _proposals(result.items)}
 
 
@@ -965,11 +995,11 @@ def _pot_share(body: "MealAdd") -> float:
     """D74: the part of the ingredients eaten: 1 of 4 portions is a quarter."""
     if body.pot is None:
         if body.portions is not None:
-            raise HTTPException(422, "Portions eaten need the portions the pot made.")
+            raise HTTPException(422, tr("Portions eaten need the portions the pot made."))
         return 1.0
     eaten = body.portions if body.portions is not None else 1.0
     if eaten > body.pot:
-        raise HTTPException(422, f"That's more than the {body.pot:g} portions the pot made.")
+        raise HTTPException(422, tr("That's more than the {n} portions the pot made.", n=lang.num(body.pot)))
     return eaten / body.pot
 
 
@@ -988,21 +1018,22 @@ def _meal_values(body: "MealAdd") -> tuple[dict, list[dict], list[dict]]:
         try:
             values = foods.totals(items)
         except KeyError as e:
-            raise HTTPException(422, f"No nutrition values for {foods.label(e.args[0])}.") from None
+            raise HTTPException(422, tr("No nutrition values for {food}.", food=foods.label(e.args[0]))) from None
         except ValueError as e:
-            raise HTTPException(422, f"{foods.label(e.args[0]).capitalize()} has no {e.args[1]} form.") from None
+            text = "{food} has no canned form." if e.args[1] == "canned" else "{food} has no cooked form."
+            raise HTTPException(422, tr(text, food=lang.upper_first(foods.label(e.args[0])))) from None
         extra = _product_totals(products)
         # D74: a pot counts the share eaten.
         share = _pot_share(body)
         values = {k: round((values[k] + extra[k]) * share, 1) for k in foods.MACROS}
         if values["calories"] > 5000:
-            raise HTTPException(422, "That's over 5,000 kcal for one meal. Check the amounts.")
+            raise HTTPException(422, tr("That's over 5,000 kcal for one meal. Check the amounts."))
     else:
         if body.pot is not None:
-            raise HTTPException(422, "Only a meal built from ingredients can be a pot.")
+            raise HTTPException(422, tr("Only a meal built from ingredients can be a pot."))
         missing = [k for k in foods.MACROS if getattr(body, k) is None]
         if missing:
-            raise HTTPException(422, "Give the meal's calories, protein, carbs and fat, or its ingredients.")
+            raise HTTPException(422, tr("Give the meal's calories, protein, carbs and fat, or its ingredients."))
         values = {k: getattr(body, k) for k in foods.MACROS}
     return values, items, products
 
@@ -1040,7 +1071,7 @@ def _insert_meal(con, body: MealAdd, values: dict, items: list[dict], products: 
 def add_meal(body: MealAdd):
     values, items, products = _meal_values(body)
     if body.keep and body.pot is None:
-        raise HTTPException(422, "Only a pot has portions left to keep.")
+        raise HTTPException(422, tr("Only a pot has portions left to keep."))
     leftover = None
     with connect() as con:
         meal_id = _insert_meal(con, body, values, items, products)
@@ -1078,7 +1109,7 @@ def edit_meal(meal_id: int, body: MealAdd):
         if row is None:
             raise HTTPException(404, f"no logged meal {meal_id}")
         if row["recipe_id"] is not None:
-            raise HTTPException(422, "A cooked recipe is changed by its servings.")
+            raise HTTPException(422, tr("A cooked recipe is changed by its servings."))
         con.execute(
             "UPDATE meal_log SET name = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?,"
             " logged_at = COALESCE(?, logged_at), pot = ?, portions = ? WHERE id = ?",
@@ -1338,7 +1369,7 @@ def eat_leftover(leftover_id: int, body: Eat | None = None):
         if row is None or row["portions_left"] <= 0:
             raise HTTPException(404, f"no portions left of {leftover_id}")
         if body.portions > row["portions_left"] + 1e-9:
-            raise HTTPException(422, f"Only {row['portions_left']:g} left.")
+            raise HTTPException(422, tr("Only {n} left.", n=lang.num(row["portions_left"])))
         parts = json.loads(row["parts"])
         meal = MealAdd(name=row["name"], ingredients=parts["ingredients"] or None, products=parts["products"] or None,
                        pot=row["pot"], portions=body.portions, logged_at=body.logged_at)
@@ -1430,6 +1461,8 @@ def day_summary(
         made_of = _meal_ingredients(con, [r["id"] for r in rows])
     meals = [dict(r) for r in rows]
     for m in meals:
+        if m["recipe_id"] is not None:
+            m["name"] = lang.recipe_name(m["recipe_id"], m["name"])  # D80
         m["ingredients"] = made_of.get(m["id"], [])
         # D49: cooked recipes teach the feed, and so do meals built from
         # two or more real ingredients; typed numbers and single foods don't.
@@ -1544,15 +1577,15 @@ def delete_weight(entry_id: int, tz: int = Query(0, ge=-840, le=840)):
 def barcode_lookup(code: str):
     """Barcode -> per-100g nutrition (products cache, then Open Food Facts)."""
     if not code.isdigit() or not 6 <= len(code) <= 14:
-        raise HTTPException(422, f"not a barcode: {code!r}")
+        raise HTTPException(422, tr("not a barcode: {code}", code=repr(code)))
     stats.event("barcode_lookup")
     with connect() as con:
         try:
             product = nutrition.lookup(con, code)
         except nutrition.OffUnavailable as e:
-            raise HTTPException(502, f"Open Food Facts unreachable: {e}")
+            raise HTTPException(502, tr("Open Food Facts couldn't be reached just now.")) from e
     if product is None:
-        raise HTTPException(404, f"barcode {code} not on Open Food Facts")
+        raise HTTPException(404, tr("barcode {code} not on Open Food Facts", code=code))
     return {"product": _with_last(product)}
 
 
@@ -1576,17 +1609,17 @@ async def nutrition_scan(photo: UploadFile = File(...), barcode: str | None = Fo
     if demo.enabled():
         stats.event("label_scan_tried")
         if not demo.scanning():
-            raise HTTPException(403, demo.SCAN_OFF)
+            raise HTTPException(403, tr(demo.SCAN_OFF))
         refused = demo.take_scan(demo.current_id.get())  # D38: caps
         if refused:
-            raise HTTPException(429, refused)
+            raise HTTPException(429, tr(refused))
     from . import vision
 
     raw = await _read_photo(photo)
     try:
         scan = vision.extract_product(raw, photo.content_type)
     except Exception as e:
-        raise HTTPException(502, f"vision extraction failed: {e}")
+        raise HTTPException(502, tr("The photo couldn't be read: {why}", why=e))
 
     code = _barcode(scan.barcode) or _barcode(barcode)
     product, off_down = None, False
@@ -1620,17 +1653,19 @@ async def nutrition_scan(photo: UploadFile = File(...), barcode: str | None = Fo
 
 def _no_label_message(code: str | None, product: dict | None, off_down: bool) -> str:
     """D48: say what was found, and what photo to take next."""
-    table = "Take a photo of the nutrition table instead (often on the back or side of the pack)"
+    table = tr("Take a photo of the nutrition table instead (often on the back or side of the pack)")
     if code is None:
-        return (
+        return tr(
             "Couldn't find a barcode or a nutrition table in the photo. "
             "Try a closer, sharper photo of either one."
         )
     if off_down:
-        return f"Found barcode {code}, but Open Food Facts couldn't be reached just now. {table}."
+        return tr("Found barcode {code}, but Open Food Facts couldn't be reached just now. {table}.",
+                  code=code, table=table)
     if product is not None:
-        return f"Found barcode {code} on Open Food Facts, but it has no nutrition values there yet. {table}."
-    return f"Found barcode {code}, but this product isn't on Open Food Facts yet. {table}."
+        return tr("Found barcode {code} on Open Food Facts, but it has no nutrition values there yet. {table}.",
+                  code=code, table=table)
+    return tr("Found barcode {code}, but this product isn't on Open Food Facts yet. {table}.", code=code, table=table)
 
 
 class SavedProduct(BaseModel):
@@ -1651,7 +1686,7 @@ def save_product(body: SavedProduct):
     with connect() as con:
         existing = nutrition.cached(con, body.barcode)
         if existing is not None and existing["source"] == "openfoodfacts" and existing["calories_100g"] is not None:
-            raise HTTPException(409, "this barcode is already on Open Food Facts")
+            raise HTTPException(409, tr("this barcode is already on Open Food Facts"))
         nutrition.cache(con, product)
     return {"product": product}
 
