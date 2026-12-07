@@ -9,6 +9,9 @@ import sqlite3
 import urllib.error
 import urllib.request
 
+from . import lang
+from .lang import tr
+
 OFF_URL = (
     "https://world.openfoodfacts.org/api/v2/product/{code}.json"
     "?fields=product_name,brands,nutriments,"
@@ -122,13 +125,13 @@ KCAL_PER_G = {"protein": 4, "carbs": 4, "fat": 9}
 
 
 def _names(names: list[str]) -> str:
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return lang.listed([tr(n) for n in names])
 
 
 def label_check(calories, protein_g, carbs_g, fat_g) -> str | None:
     """A warning for values read off a label that are missing or don't add up."""
     if calories is None:
-        return "The calories couldn't be read from the photo. Please check them against the label."
+        return tr("The calories couldn't be read from the photo. Please check them against the label.")
     values = {"protein": protein_g, "carbs": carbs_g, "fat": fat_g}
     missing = [n for n, v in values.items() if v is None]
     read = [n for n, v in values.items() if v is not None]
@@ -140,15 +143,16 @@ def label_check(calories, protein_g, carbs_g, fat_g) -> str | None:
     if not missing:
         if adds_up:
             return None
-        return (
-            f"These numbers don't add up: {round(calories)} kcal, but the fat, carbs and protein "
-            f"make about {round(expected)} kcal. Please check them against the label. {MISREADINGS}"
+        return tr(
+            "These numbers don't add up: {kcal} kcal, but the fat, carbs and protein make about {sum} kcal. "
+            "Please check them against the label. {usual}",
+            kcal=round(calories), sum=round(expected), usual=tr(MISREADINGS),
         )
-    unread = _names(missing).capitalize()
+    unread = lang.upper_first(_names(missing))
     if adds_up:
-        return f"{unread} couldn't be read from the photo. Please check against the label."
-    return (
-        f"{unread} couldn't be read from the photo, and the rest don't add up: {round(calories)} kcal "
-        f"is less than the {_names(read)} alone would give (about {round(expected)} kcal). "
-        f"Please check them against the label. {MISREADINGS}"
+        return tr("{unread} couldn't be read from the photo. Please check against the label.", unread=unread)
+    return tr(
+        "{unread} couldn't be read from the photo, and the rest don't add up: {kcal} kcal is less than "
+        "the {read} alone would give (about {sum} kcal). Please check them against the label. {usual}",
+        unread=unread, kcal=round(calories), read=_names(read), sum=round(expected), usual=tr(MISREADINGS),
     )

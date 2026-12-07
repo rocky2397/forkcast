@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { COOKING_EVENT, cookingNow } from "./cooking";
+import { t } from "./i18n";
 
 /** D70: the recipe pinned with "I'm cooking this", one tap from Today and
  *  Recipes until you say you ate it. */
@@ -15,12 +16,12 @@ export function CookingCard({ onOpen }: { onOpen: (id: number) => void }) {
     <section className="cooking-card" aria-labelledby="cooking-now">
       <div>
         <p id="cooking-now" className="kicker">
-          Cooking now
+          {t("Cooking now")}
         </p>
         <p className="cooking-name">{cooking.name}</p>
       </div>
       <button className="btn secondary" onClick={() => onOpen(cooking.id)}>
-        Back to the recipe
+        {t("Back to the recipe")}
       </button>
     </section>
   );

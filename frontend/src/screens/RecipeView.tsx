@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, pretty, type RecipeDetail } from "../api";
 import { cookingNow, startCooking, stopCooking } from "../cooking";
-import { displayName, sentence } from "../format";
+import { displayName, sentence, servingsText } from "../format";
 import { BackIcon, CloseIcon, NextIcon } from "../Icons";
 import { errorText } from "../LoadError";
+import { t, tx, whole } from "../i18n";
 
 type Ingredient = RecipeDetail["ingredients"][number];
 
@@ -57,7 +58,7 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
     setFixing(canonical);
     setError(null);
     try {
-      if (have) await api.addInventory([canonical], "recipe");
+      if (have) await api.addInventory([], [canonical], "recipe");
       else await api.removeInventory(canonical, "recipe");
       setRecipe(await api.recipe(id));
     } catch (e) {
@@ -136,7 +137,7 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
     setBusy(true);
     try {
       await api.deleteMeal(logged.mealId);
-      if (logged.removed.length) await api.addInventory(logged.removed);
+      if (logged.removed.length) await api.addInventory([], logged.removed);
       // D71: they're back in the kitchen, so off the shopping list again.
       if (listed.has("ran_out")) for (const c of logged.removed) await api.removeFromList(c);
       const next = new Set(listed);
@@ -175,14 +176,16 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
   const swaps = [...new Map(missing.filter((i) => i.sub).map((i) => [i.canonical, i.sub as string]))];
   const status =
     missingFoods.length === 0
-      ? "Ready to cook"
-      : `${missingFoods.length} ingredient${missingFoods.length > 1 ? "s" : ""} away`;
+      ? t("Ready to cook")
+      : missingFoods.length === 1
+        ? t("1 ingredient away")
+        : t("{n} ingredients away", { n: missingFoods.length });
   const steps = recipe.steps.map(sentence);
 
   return (
     <article className="recipe-detail">
       <button className="back" onClick={onBack}>
-        <BackIcon size={20} /> Recipes
+        <BackIcon size={20} /> {t("Recipes")}
       </button>
       <p className="kicker">
         {status} · {recipe.minutes} min
@@ -204,7 +207,7 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
               aria-controls="recipe-description"
               onClick={() => setMoreText(!moreText)}
             >
-              {moreText ? "Show less" : "Read more"}
+              {moreText ? t("Show less") : t("Read more")}
             </button>
           )}
         </>
@@ -212,41 +215,42 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
 
       <dl className="stats">
         {recipe.calories != null && <Stat value={Math.round(recipe.calories)} label="kcal" />}
-        {recipe.protein_g != null && <Stat value={`${Math.round(recipe.protein_g)} g`} label="protein" />}
-        {recipe.carbs_g != null && <Stat value={`${Math.round(recipe.carbs_g)} g`} label="carbs" />}
-        {recipe.fat_g != null && <Stat value={`${Math.round(recipe.fat_g)} g`} label="fat" />}
+        {recipe.protein_g != null && <Stat value={`${Math.round(recipe.protein_g)} g`} label={t("protein")} />}
+        {recipe.carbs_g != null && <Stat value={`${Math.round(recipe.carbs_g)} g`} label={t("carbs")} />}
+        {recipe.fat_g != null && <Stat value={`${Math.round(recipe.fat_g)} g`} label={t("fat")} />}
       </dl>
 
       <div className="detail-columns">
         <section aria-labelledby="ingredients">
-          <h2 id="ingredients" className="section-title">Ingredients</h2>
+          <h2 id="ingredients" className="section-title">{t("Ingredients")}</h2>
           {/* D59: food.com lists ingredients without amounts; say so rather than leave people looking. */}
           <p className="field-hint amounts-note">
-            The recipe source lists no amounts. Where the method doesn't name one either, go by taste. Calories are
-            for one serving.
+            {t("The recipe source lists no amounts. Where the method doesn't name one either, go by taste. Calories are for one serving.")}
           </p>
-          <IngredientGroup label="In your kitchen" kind="have" items={have} onFix={fix} fixing={fixing} />
-          <IngredientGroup label="Missing" kind="missing" items={missing} onFix={fix} fixing={fixing} />
+          <IngredientGroup label={t("In your kitchen")} kind="have" items={have} onFix={fix} fixing={fixing} />
+          <IngredientGroup label={t("Missing")} kind="missing" items={missing} onFix={fix} fixing={fixing} />
           {missingNames.length > 0 &&
             (listed.has("missing") ? (
-              <p className="field-hint list-done">On your shopping list.</p>
+              <p className="field-hint list-done">{t("On your shopping list.")}</p>
             ) : (
               <button className="link list-add" onClick={() => toList(missingNames, "missing")} disabled={busy}>
-                Put the missing {missingNames.length === 1 ? "one" : missingNames.length} on the shopping list
+                {missingNames.length === 1
+                  ? t("Put the missing one on the shopping list")
+                  : t("Put the missing {n} on the shopping list", { n: missingNames.length })}
               </button>
             ))}
           {swaps.map(([food, sub]) => (
             <p key={food} className="swap-note">
-              No {pretty(food ?? "")}? Your <strong>{pretty(sub)}</strong> works instead.
+              {tx("No {food}? Your {swap} works instead.", { food: pretty(food ?? ""), swap: <strong>{pretty(sub)}</strong> })}
             </p>
           ))}
-          <IngredientGroup label="Pantry" kind="pantry" items={pantry} />
+          <IngredientGroup label={t("Pantry")} kind="pantry" items={pantry} />
         </section>
 
         <section aria-labelledby="method">
-          <h2 id="method" className="section-title">Method</h2>
+          <h2 id="method" className="section-title">{t("Method")}</h2>
           {recipe.converted && (
-            <p className="field-hint metric-note">Measures are metric, rounded from the original recipe.</p>
+            <p className="field-hint metric-note">{t("Measures are metric, rounded from the original recipe.")}</p>
           )}
           <ol className="steps">
             {steps.map((s, i) => (
@@ -256,23 +260,22 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
 
           {confirming && !cooked ? (
             <div className="cook-confirm">
-              <h3>How much did you eat?</h3>
+              <h3>{t("How much did you eat?")}</h3>
               <label className="servings">
-                <select value={servings} onChange={(e) => setServings(Number(e.target.value))} aria-label="Servings eaten">
+                <select value={servings} onChange={(e) => setServings(Number(e.target.value))} aria-label={t("Servings eaten")}>
                   {[0.5, 1, 1.5, 2, 3].map((n) => (
                     <option key={n} value={n}>
-                      {n === 0.5 ? "½" : n === 1.5 ? "1½" : n} serving{n > 1 ? "s" : ""}
-                      {recipe.calories != null ? ` (${Math.round(recipe.calories * n)} kcal)` : ""}
+                      {servingsText(n)}
+                      {recipe.calories != null && ` (${whole(recipe.calories * n)} kcal)`}
                     </option>
                   ))}
                 </select>
               </label>
               {depletable.length > 0 && (
                 <>
-              <h3>What ran out?</h3>
+              <h3>{t("What ran out?")}</h3>
               <p className="feedback">
-                Ticked items come off your kitchen list. Fresh meat, fish and greens usually all go in, so they start
-                ticked; untick what's left.
+                {t("Ticked items come off your kitchen list. Fresh meat, fish and greens usually all go in, so they start ticked; untick what's left.")}
               </p>
               <ul className="scan-list">
                 {depletable.map((d) => (
@@ -285,9 +288,9 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
                       />
                       <span className="scan-name">
                         {pretty(d.canonical)}
-                        {d.usedFor && <span className="sub-hint"> (used for {pretty(d.usedFor)})</span>}
+                        {d.usedFor && <span className="sub-hint"> {t("(used for {food})", { food: pretty(d.usedFor) })}</span>}
                       </span>
-                      <span className="scan-qty">{usedUp.has(d.canonical) ? "Ran out" : "Some left"}</span>
+                      <span className="scan-qty">{usedUp.has(d.canonical) ? t("Ran out") : t("Some left")}</span>
                     </label>
                   </li>
                 ))}
@@ -297,33 +300,33 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
               <div className="detail-actions">
                 <button className="btn" onClick={logCooked} disabled={busy}>
                   {usedUp.size > 0
-                    ? `Log it and remove ${usedUp.size} from your kitchen`
-                    : "Log it"}
+                    ? t("Log it and remove {n} from your kitchen", { n: usedUp.size })
+                    : t("Log it")}
                 </button>
                 <button className="btn secondary" onClick={() => setConfirming(false)} disabled={busy}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
               </div>
             </div>
           ) : logged ? (
             <div className="notice cook-done" role="status">
               <p>
-                Logged. Enjoy!
-                {logged.removed.length > 0 && <> {logged.removed.map(pretty).join(", ")} came off your kitchen list.</>}
-                {logged.removed.length > 0 &&
-                  (listed.has("ran_out") ? (
-                    <> On your shopping list.</>
-                  ) : (
-                    <>
-                      {" "}
+                {t("Logged. Enjoy!")}{" "}
+                {logged.removed.length > 0 && (
+                  <>
+                    {t("Off your kitchen list: {foods}.", { foods: logged.removed.map(pretty).join(", ") })}{" "}
+                    {listed.has("ran_out") ? (
+                      t("On your shopping list.")
+                    ) : (
                       <button className="link" onClick={() => toList(logged.removed, "ran_out")} disabled={busy}>
-                        Put what ran out on the shopping list
+                        {t("Put what ran out on the shopping list")}
                       </button>
-                    </>
-                  ))}
+                    )}
+                  </>
+                )}
               </p>
               <button className="link" onClick={undo} disabled={busy}>
-                Undo
+                {t("Undo")}
               </button>
             </div>
           ) : (
@@ -331,32 +334,30 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
               {pinned ? (
                 steps.length > 0 && (
                   <button className="btn" onClick={() => setCooking(true)}>
-                    Open cook mode
+                    {t("Open cook mode")}
                   </button>
                 )
               ) : (
                 <button className="btn" onClick={cookNow}>
-                  I'm cooking this
+                  {t("I'm cooking this")}
                 </button>
               )}
               <button className={pinned ? "btn" : "btn secondary"} onClick={logCooked} disabled={busy || cooked}>
-                I ate it
+                {t("I ate it")}
               </button>
             </div>
           )}
           {pinned && !confirming && !logged && (
             <p className="field-hint cooking-note">
-              Pinned while you cook. Say “I ate it” when you've eaten, or{" "}
-              <button
+              {tx("Pinned while you cook. Say “I ate it” when you've eaten, or {stop}.", { stop: <button
                 className="link"
                 onClick={() => {
                   stopCooking(id);
                   setPinned(false);
                 }}
               >
-                stop cooking
-              </button>
-              .
+                {t("stop cooking")}
+              </button> })}
             </p>
           )}
           {error && <p className="error">{error}</p>}
@@ -380,7 +381,7 @@ function Stat({ value, label }: { value: string | number; label: string }) {
 }
 
 const GROUP_HINTS: Record<string, string> = {
-  pantry: "Basics Forkcast assumes every kitchen has.",
+  pantry: t("Basics Forkcast assumes every kitchen has."),
 };
 
 /** D70: rows in "In your kitchen" offer "Don't have it", rows in "Missing"
@@ -419,9 +420,9 @@ function IngredientGroup({
                   className="have-toggle"
                   onClick={() => onFix(c, kind === "missing")}
                   disabled={fixing != null}
-                  aria-label={`${kind === "have" ? "Don't have it" : "Have it"}: ${pretty(c)}`}
+                  aria-label={`${kind === "have" ? t("Don't have it") : t("Have it")}: ${pretty(c)}`}
                 >
-                  {fixing === c ? "…" : kind === "have" ? "Don't have it" : "Have it"}
+                  {fixing === c ? "…" : kind === "have" ? t("Don't have it") : t("Have it")}
                 </button>
               )}
             </li>
@@ -457,10 +458,10 @@ function CookMode({ title, steps, onClose }: { title: string; steps: string[]; o
 
   const last = i === steps.length - 1;
   return (
-    <div className="cook-mode" role="dialog" aria-modal="true" aria-label={`Cook mode: ${title}`}>
+    <div className="cook-mode" role="dialog" aria-modal="true" aria-label={t("Cook mode: {title}", { title })}>
       <div className="cook-head">
         <p className="kicker">{title}</p>
-        <button className="icon-btn" aria-label="Close cook mode" onClick={onClose}>
+        <button className="icon-btn" aria-label={t("Close cook mode")} onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
@@ -471,19 +472,19 @@ function CookMode({ title, steps, onClose }: { title: string; steps: string[]; o
       </div>
       <div className="cook-step" aria-live="polite">
         <span className="step-number">
-          Step {i + 1} of {steps.length}
+          {t("Step {i} of {n}", { i: i + 1, n: steps.length })}
         </span>
         <p>{steps[i]}</p>
       </div>
       <div className="cook-nav">
         <button className="btn secondary" onClick={() => setI(i - 1)} disabled={i === 0}>
-          <BackIcon size={18} /> Back
+          <BackIcon size={18} /> {t("Back")}
         </button>
         <button className="btn" onClick={() => (last ? onClose() : setI(i + 1))}>
-          {last ? "Done" : "Next"} {!last && <NextIcon size={18} />}
+          {last ? t("Done") : t("Next")} {!last && <NextIcon size={18} />}
         </button>
       </div>
-      {awake && <p className="cook-awake">Screen stays on while you cook.</p>}
+      {awake && <p className="cook-awake">{t("Screen stays on while you cook.")}</p>}
     </div>
   );
 }

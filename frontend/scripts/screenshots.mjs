@@ -89,8 +89,9 @@ async function shot(page, name, label) {
   console.log(`  ${name}.jpg`);
 }
 
-async function context(browser, viewport, deviceScaleFactor) {
+async function context(browser, viewport, deviceScaleFactor, locale = "en-GB") {
   const ctx = await browser.newContext({
+    locale,
     viewport,
     deviceScaleFactor,
     colorScheme: "light",
@@ -193,6 +194,7 @@ async function capture(ctx, page) {
  */
 async function recordDemo(browser, videoDir) {
   const ctx = await browser.newContext({
+    locale: "en-GB",
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     colorScheme: "light",
@@ -510,6 +512,17 @@ async function main() {
     await tab(desk, "Recipes").click();
     await desk.locator(".detail-pane h1").waitFor();
     await shot(desk, "desktop", "feed (desktop)");
+
+    // D80: the same kitchen for a German visitor.
+    const german = await (await context(browser, { width: 390, height: 844 }, 2, "de-DE")).newPage();
+    await german.goto(base);
+    await german.locator(".cook-picks .recipe-card").first().waitFor();
+    await shot(german, "german-cook", "cook in German (phone)");
+    await german.locator(".cook-picks .recipe-card").first().click();
+    await german.locator(".recipe-detail ol").first().scrollIntoViewIfNeeded();
+    await german.locator(".recipe-detail h1").evaluate((h) => window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 80));
+    await shot(german, "german-recipe", "recipe in German (phone)");
+    await german.context().close();
 
     // D43: the progress card for both sample people, side by side in the README.
     const prog = await (await context(browser, { width: 390, height: 844 }, 2)).newPage();

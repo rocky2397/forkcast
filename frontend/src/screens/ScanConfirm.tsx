@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { api, pretty, type InventoryItem, type ScanProposal } from "../api";
 import { kitchenGroup } from "../format";
 import { errorText } from "../LoadError";
+import { t } from "../i18n";
 
 /** What the photo reader said, when it isn't just the ingredient's own name
  *  (D38): "orange juice" became Fruit juice. Lets a wrong match show. */
 function saidOtherwise(seen: string, canonical: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "").replace(/(es|s)$/, "");
-  return norm(seen) !== norm(canonical.replace(/_/g, " "));
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-zäöüß]/g, "").replace(/(es|s)$/, "");
+  return norm(seen) !== norm(pretty(canonical));
 }
 
 /** Groups a fridge photo can show: a kitchen item from these that the photo
@@ -18,8 +19,8 @@ const FRIDGE_GROUPS = new Set(["Vegetables", "Fruit", "Meat, fish & eggs", "Dair
  *  (ingredient, how the chip reads). Salt, oil, butter, flour and sugar are
  *  assumed anyway. */
 const CUPBOARD: [string, string][] = [
-  ["pasta", "Pasta"], ["rice", "Rice"], ["oat", "Oats"], ["lentil", "Lentils"],
-  ["chickpea", "Chickpeas"], ["tuna", "Tuna"], ["coconut_milk", "Coconut milk"], ["soy_sauce", "Soy sauce"],
+  ["pasta", t("Pasta")], ["rice", t("Rice")], ["oat", t("Oats")], ["lentil", t("Lentils")],
+  ["chickpea", t("Chickpeas")], ["tuna", t("Tuna")], ["coconut_milk", t("Coconut milk")], ["soy_sauce", t("Soy sauce")],
 ];
 
 export type ScanOutcome = {
@@ -90,16 +91,15 @@ export function ScanConfirm({
   const typedExtras = extra.filter((x) => !CUPBOARD.some(([, label]) => label === x));
 
   const adding = add.size + extra.length;
-  const summary = [adding && `add ${adding}`, remove.size && `remove ${remove.size}`].filter(Boolean).join(", ");
+  const summary = [adding && t("add {n}", { n: adding }), remove.size && t("remove {n}", { n: remove.size })].filter(Boolean).join(", ");
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const names = [...add, ...extra];
-      const res = names.length
-        ? await api.addInventory(names)
+      const res = adding
+        ? await api.addInventory(extra, [...add])
         : { added: [], added_names: [], already: [], unknown: [], suggestions: {} };
       for (const name of remove) await api.removeInventory(name);
       onDone({
@@ -126,13 +126,13 @@ export function ScanConfirm({
         />
         <span className="scan-name">
           {p.canonical ? pretty(p.canonical) : p.seen}
-          {p.canonical && saidOtherwise(p.seen, p.canonical) && <span className="scan-why">Seen as “{p.seen}”</span>}
-          {!p.canonical && <span className="scan-why">Not in the ingredient list, so it can't be added.</span>}
+          {p.canonical && saidOtherwise(p.seen, p.canonical) && <span className="scan-why">{t("Seen as “{name}”", { name: p.seen })}</span>}
+          {!p.canonical && <span className="scan-why">{t("Not in the ingredient list, so it can't be added.")}</span>}
         </span>
         {p.quantity && <span className="scan-qty">{p.quantity}</span>}
         {p.canonical && (
-          <span className="scan-conf" title="How sure the photo reader is">
-            {Math.round(p.confidence * 100)}% sure
+          <span className="scan-conf" title={t("How sure the photo reader is")}>
+            {t("{n}% sure", { n: Math.round(p.confidence * 100) })}
           </span>
         )}
       </label>
@@ -141,48 +141,48 @@ export function ScanConfirm({
 
   return (
     <div className="screen narrow">
-      <p className="kicker">Scan</p>
-      <h1 className="display">Found in your photo</h1>
+      <p className="kicker">{t("Scan")}</p>
+      <h1 className="display">{t("Found in your photo")}</h1>
       <p className="lead">
         {compare
-          ? "Check the list against your fridge. Nothing changes in your kitchen until you confirm."
-          : "A scan of someone else's fridge, kept as the reader saw it, to show how scanning works. Check it against the photo: what you confirm goes into your demo kitchen."}
+          ? t("Check the list against your fridge. Nothing changes in your kitchen until you confirm.")
+          : t("A scan of someone else's fridge, kept as the reader saw it, to show how scanning works. Check it against the photo: what you confirm goes into your demo kitchen.")}
       </p>
 
       {photo && (
         <figure className="scan-photo">
-          <img src={photo} alt="The photo that was read" />
+          <img src={photo} alt={t("The photo that was read")} />
           {credit && <figcaption>{credit}</figcaption>}
         </figure>
       )}
 
       {sure.length > 0 && (
         <section className="scan-section" aria-labelledby="scan-sure">
-          <h2 id="scan-sure" className="group-label">Confident</h2>
-          <p className="scan-hint">Ticked. Untick anything that isn't there.</p>
+          <h2 id="scan-sure" className="group-label">{t("Confident")}</h2>
+          <p className="scan-hint">{t("Ticked. Untick anything that isn't there.")}</p>
           <ul className="scan-list">{sure.map(row)}</ul>
         </section>
       )}
 
       {unsure.length > 0 && (
         <section className="scan-section" aria-labelledby="scan-unsure">
-          <h2 id="scan-unsure" className="group-label">Not sure</h2>
-          <p className="scan-hint">Not ticked. Tick what's really there.</p>
+          <h2 id="scan-unsure" className="group-label">{t("Not sure")}</h2>
+          <p className="scan-hint">{t("Not ticked. Tick what's really there.")}</p>
           <ul className="scan-list">{unsure.map(row)}</ul>
         </section>
       )}
 
       {stillThere.length > 0 && (
         <p className="scan-hint scan-still">
-          Already in your kitchen: {stillThere.map((p) => pretty(p.canonical!)).join(", ")}.
+          {t("Already in your kitchen: {foods}.", { foods: stillThere.map((p) => pretty(p.canonical!)).join(", ") })}
         </p>
       )}
 
       {gone.length > 0 && (
         <section className="scan-section" aria-labelledby="scan-gone">
-          <h2 id="scan-gone" className="group-label">Looks gone</h2>
+          <h2 id="scan-gone" className="group-label">{t("Looks gone")}</h2>
           <p className="scan-hint">
-            In your kitchen but not seen in this photo. Tick what you've used up; anything just out of shot stays.
+            {t("In your kitchen but not seen in this photo. Tick what you've used up; anything just out of shot stays.")}
           </p>
           <ul className="scan-list">
             {gone.map((k) => (
@@ -194,7 +194,7 @@ export function ScanConfirm({
                     onChange={() => toggle(remove, setRemove, k.canonical)}
                   />
                   <span className="scan-name">{k.name ?? pretty(k.canonical)}</span>
-                  <span className="scan-qty">{remove.has(k.canonical) ? "Used up" : "Still have it"}</span>
+                  <span className="scan-qty">{remove.has(k.canonical) ? t("Used up") : t("Still have it")}</span>
                 </label>
               </li>
             ))}
@@ -203,7 +203,7 @@ export function ScanConfirm({
       )}
 
       <section className="scan-section" aria-labelledby="scan-missed">
-        <h2 id="scan-missed" className="group-label">Missed something?</h2>
+        <h2 id="scan-missed" className="group-label">{t("Missed something?")}</h2>
         <form
           className="add-row"
           onSubmit={(e) => {
@@ -214,19 +214,19 @@ export function ScanConfirm({
         >
           <input
             id="scan-add"
-            aria-label="Add an ingredient by name"
+            aria-label={t("Add an ingredient by name")}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder="e.g. flour, Gouda"
+            placeholder={t("e.g. flour, Gouda")}
           />
           <button type="submit" className="btn secondary" disabled={!typed.trim()}>
-            Add
+            {t("Add")}
           </button>
         </form>
-        {typedExtras.length > 0 && <p className="scan-hint">Also adding: {typedExtras.join(", ")}.</p>}
+        {typedExtras.length > 0 && <p className="scan-hint">{t("Also adding: {foods}.", { foods: typedExtras.join(", ") })}</p>}
         {chips.length > 0 && (
           <>
-            <p className="scan-hint">From the cupboard, which a fridge photo can't see:</p>
+            <p className="scan-hint">{t("From the cupboard, which a fridge photo can't see:")}</p>
             <div className="suggest-chips">
               {chips.map(([c, label]) => {
                 const on = extra.includes(label);
@@ -250,10 +250,10 @@ export function ScanConfirm({
       {error && <p className="error">{error}</p>}
       <div className="form-actions">
         <button className="btn" onClick={confirm} disabled={busy || (adding === 0 && remove.size === 0)}>
-          {summary ? `Update kitchen: ${summary}` : "Nothing to change"}
+          {summary ? t("Update kitchen: {summary}", { summary }) : t("Nothing to change")}
         </button>
         <button className="btn secondary" onClick={() => onDone(null)} disabled={busy}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </div>

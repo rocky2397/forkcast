@@ -2,20 +2,20 @@ import { useEffect, useState } from "react";
 import { api, type Leftover } from "../api";
 import { CloseIcon } from "../Icons";
 import { errorText } from "../LoadError";
+import { half, locale, t, whole as fmt } from "../i18n";
 
-const fmt = (n: number) => Math.round(n).toLocaleString("en");
-const portions = (n: number) => `${n === 0.5 ? "½" : n === 1.5 ? "1½" : Math.round(n * 100) / 100} portion${n === 1 ? "" : "s"}`;
+const portions = (n: number) => (n === 1 ? t("1 portion") : t("{n} portions", { n: half(n) }));
 
-/** "today", "yesterday", "on Monday", "on 12 Nov". made_at is UTC as SQLite writes it. */
+/** "made today", "made yesterday", "made on Monday", "made on 12 Nov". made_at is UTC as SQLite writes it. */
 function madeWhen(made_at: string): string {
   const made = new Date(made_at.replace(" ", "T") + "Z");
   if (Number.isNaN(made.getTime())) return "";
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const ago = Math.round((day(new Date()) - day(made)) / 86_400_000);
-  if (ago <= 0) return "today";
-  if (ago === 1) return "yesterday";
-  if (ago < 7) return `on ${made.toLocaleDateString("en", { weekday: "long" })}`;
-  return `on ${made.toLocaleDateString("en", { day: "numeric", month: "short" })}`;
+  if (ago <= 0) return t("made today");
+  if (ago === 1) return t("made yesterday");
+  if (ago < 7) return t("made on {day}", { day: made.toLocaleDateString(locale, { weekday: "long" }) });
+  return t("made on {day}", { day: made.toLocaleDateString(locale, { day: "numeric", month: "short" }) });
 }
 
 /** D75: what's left of pots cooked ahead. On Cook, what's ready to eat; in the
@@ -89,7 +89,7 @@ export function Leftovers({
   return (
     <section className={`leftovers leftovers-${where}`} aria-labelledby={`leftovers-${where}`}>
       <h2 id={`leftovers-${where}`} className="group-label">
-        {where === "cook" ? "Cooked and ready" : "Cooked"}
+        {where === "cook" ? t("Cooked and ready") : t("Cooked")}
       </h2>
       <ul className="leftover-list">
         {items.map((it) => (
@@ -97,22 +97,23 @@ export function Leftovers({
             <div className="leftover-main">
               <strong>{it.name}</strong>
               <span className="leftover-meta">
-                {portions(it.portions_left)} left, made {madeWhen(it.made_at)}
-                {it.frozen ? " · in the freezer" : ""} · {fmt(it.per_portion.calories)} kcal a portion
+                {t("{portions} left", { portions: portions(it.portions_left) })}, {madeWhen(it.made_at)}
+                {it.frozen && ` · ${t("in the freezer")}`} ·{" "}
+                {t("{kcal} kcal a portion", { kcal: fmt(it.per_portion.calories) })}
               </span>
               {it.stale && (
                 <span className="leftover-ask">
-                  In the fridge for {Math.floor(it.fridge_days ?? 0)} days: cooked food keeps three to four. Still good?
+                  {t("In the fridge for {n} days: cooked food keeps three to four. Still good?", { n: Math.floor(it.fridge_days ?? 0) })}
                 </span>
               )}
             </div>
             <div className="leftover-actions">
-              <button className="pill" onClick={() => eat(it)} disabled={busy} aria-label={`Eat a portion of ${it.name}`}>
-                Eat a portion
+              <button className="pill" onClick={() => eat(it)} disabled={busy} aria-label={t("Eat a portion of {name}", { name: it.name })}>
+                {t("Eat a portion")}
               </button>
               {where === "kitchen" && (
                 <button className="link-button" onClick={() => freeze(it, !it.frozen)} disabled={busy}>
-                  {it.frozen ? "Back to the fridge" : "Move to the freezer"}
+                  {it.frozen ? t("Back to the fridge") : t("Move to the freezer")}
                 </button>
               )}
               {(where === "kitchen" || it.stale) && (
@@ -120,9 +121,9 @@ export function Leftovers({
                   className={where === "kitchen" ? "remove" : "link-button"}
                   onClick={() => gone(it)}
                   disabled={busy}
-                  aria-label={`${it.name} is gone`}
+                  aria-label={t("{name} is gone", { name: it.name })}
                 >
-                  {where === "kitchen" ? <CloseIcon size={18} /> : "It's gone"}
+                  {where === "kitchen" ? <CloseIcon size={18} /> : t("It's gone")}
                 </button>
               )}
             </div>
@@ -131,9 +132,10 @@ export function Leftovers({
       </ul>
       {ate && (
         <p className="leftover-note" role="status">
-          Logged a portion of {ate.item.name}. {ate.left > 0 ? `${portions(ate.left)} left.` : "That was the last one."}{" "}
+          {t("Logged a portion of {name}.", { name: ate.item.name })}{" "}
+          {ate.left > 0 ? t("{portions} left.", { portions: portions(ate.left) }) : t("That was the last one.")}{" "}
           <button className="link-button" onClick={undo} disabled={busy}>
-            Undo
+            {t("Undo")}
           </button>
         </p>
       )}

@@ -6,6 +6,8 @@ recipe needs them and requiring them in inventory would zero out results.
 
 import sqlite3
 
+from . import lang
+
 STAPLES = {
     "salt", "water", "black_pepper", "sugar", "oil", "vegetable_oil",
     "olive_oil", "butter", "flour", "all_purpose_flour",
@@ -15,6 +17,13 @@ STAPLES = {
 # ticked as run out; everything else starts as "some left". Recipes give no
 # amounts (D59), so this is a guess shown where one tap changes it.
 RUNS_OUT_FAMILIES = frozenset({"meat", "seafood", "cooking_green", "salad_green"})
+
+
+def _in_german() -> tuple[str, tuple[str, ...]]:
+    """D80: in German, only the recipes that have a German version."""
+    if not lang.german():
+        return "", ()
+    return "AND ri.recipe_id IN (SELECT value FROM json_each(?))", (lang.recipe_ids_json(),)
 
 
 def cookable(
@@ -37,6 +46,7 @@ def cookable(
     """
     staples = tuple(STAPLES) if assume_staples else ()
     placeholders = ",".join("?" * len(staples)) or "''"
+    only, ids = _in_german()
     rows = con.execute(
         f"""
         WITH need AS (
@@ -48,6 +58,7 @@ def cookable(
             LEFT JOIN inventory inv ON inv.canonical = ri.canonical
             WHERE ri.canonical IS NOT NULL
               AND ri.canonical NOT IN ({placeholders})
+              {only}
             GROUP BY ri.recipe_id
         )
         SELECT r.id, r.name, r.minutes, r.calories, r.protein_g, r.carbs_g, r.fat_g,
@@ -60,7 +71,7 @@ def cookable(
         ORDER BY need.missing ASC, need.needed DESC
         LIMIT ?
         """,
-        (*staples, max_missing, min_missing, min_matched_frac, limit),
+        (*staples, *ids, max_missing, min_missing, min_matched_frac, limit),
     ).fetchall()
     return _rows_to_dicts(rows)
 
@@ -79,6 +90,7 @@ def missing_sets(
     """
     staples = tuple(STAPLES) if assume_staples else ()
     placeholders = ",".join("?" * len(staples)) or "''"
+    only, ids = _in_german()
     rows = con.execute(
         f"""
         WITH need AS (
@@ -89,6 +101,7 @@ def missing_sets(
             LEFT JOIN inventory inv ON inv.canonical = ri.canonical
             WHERE ri.canonical IS NOT NULL
               AND ri.canonical NOT IN ({placeholders})
+              {only}
             GROUP BY ri.recipe_id
         )
         SELECT r.id, r.name, need.missing, need.missing_names
@@ -99,12 +112,12 @@ def missing_sets(
         ORDER BY need.missing ASC
         LIMIT ?
         """,
-        (*staples, max_missing, min_matched_frac, limit),
+        (*staples, *ids, max_missing, min_matched_frac, limit),
     ).fetchall()
     return [
         {
             "id": row["id"],
-            "name": row["name"],
+            "name": lang.recipe_name(row["id"], row["name"]),
             "missing": frozenset(row["missing_names"].split(",")),
         }
         for row in rows
@@ -116,7 +129,7 @@ def _rows_to_dicts(rows):
     return [
         {
             "id": row["id"],
-            "name": row["name"],
+            "name": lang.recipe_name(row["id"], row["name"]),
             "minutes": row["minutes"],
             "calories": round(row["calories"], 1) if row["calories"] is not None else None,
             "protein_g": round(row["protein_g"], 1) if row["protein_g"] is not None else None,

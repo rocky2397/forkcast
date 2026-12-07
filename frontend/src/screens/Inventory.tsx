@@ -3,11 +3,12 @@ import { api, isDemo, pretty, scansOn, type InventoryItem, type ScanProposal } f
 import { ScanConfirm, type ScanOutcome } from "./ScanConfirm";
 import { ShoppingList } from "./ShoppingList";
 import { Leftovers } from "./Leftovers";
-import { foodColor, kitchenGroup, KITCHEN_GROUPS } from "../format";
+import { foodColor, GROUP_NAMES, kitchenGroup, KITCHEN_GROUPS } from "../format";
 import { Guide, GuideHint, HelpButton } from "../Guide";
 import { useGuide } from "../useGuide";
 import { LoadError, errorText } from "../LoadError";
 import { BackIcon, CloseIcon, ScanIcon } from "../Icons";
+import { t } from "../i18n";
 
 type Feedback =
   | { added: string[]; already?: string[]; unknown: string[]; suggestions: Record<string, string[]>; removed?: string[] }
@@ -78,7 +79,7 @@ export function Inventory({
     if (busy) return;
     setBusy(true);
     try {
-      const res = await api.addInventory([pretty(name)]);
+      const res = await api.addInventory([], [name]);
       setFeedback((f) =>
         f && !("error" in f)
           ? { added: [...f.added, ...(res.added_names ?? res.added.map(pretty))], unknown: f.unknown.filter((u) => u !== typed), suggestions: f.suggestions }
@@ -105,7 +106,7 @@ export function Inventory({
       const res = await api.scanPhoto(file);
       setScan({ proposals: res.proposals, photo: URL.createObjectURL(file), credit: null });
     } catch (e) {
-      setFeedback({ error: `The scan didn't work: ${errorText(e)}` });
+      setFeedback({ error: t("The scan didn't work: {why}", { why: errorText(e) }) });
     } finally {
       setScanning(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -120,7 +121,7 @@ export function Inventory({
       const res = await api.sampleScan();
       setScan({ proposals: res.proposals, photo: `${import.meta.env.BASE_URL}${res.photo}`, credit: res.credit, sample: true });
     } catch (e) {
-      setFeedback({ error: `The sample didn't load: ${errorText(e)}` });
+      setFeedback({ error: t("The sample didn't load: {why}", { why: errorText(e) }) });
     } finally {
       setScanning(false);
     }
@@ -166,46 +167,48 @@ export function Inventory({
     <div className="screen">
       {onBack && (
         <button className="back" onClick={onBack}>
-          <BackIcon size={20} /> Cook
+          <BackIcon size={20} /> {t("Cook")}
         </button>
       )}
-      <p className="kicker">Your kitchen</p>
+      <p className="kicker">{t("Your kitchen")}</p>
       <div className="title-row">
-        <h1 className="display">Kitchen</h1>
-        <HelpButton open={guide.open} onToggle={guide.toggle} label="How your kitchen works" controls="kitchen-guide" />
+        <h1 className="display">{t("Kitchen")}</h1>
+        <HelpButton open={guide.open} onToggle={guide.toggle} label={t("How your kitchen works")} controls="kitchen-guide" />
       </div>
       <p className="lead">
         {loaded && items.length > 0
-          ? `${items.length} ingredient${items.length === 1 ? "" : "s"}. Recipes are matched against this list.`
-          : "What you have at home. Recipes are matched against this list."}
+          ? items.length === 1
+            ? t("1 ingredient. Recipes are matched against this list.")
+            : t("{n} ingredients. Recipes are matched against this list.", { n: items.length })
+          : t("What you have at home. Recipes are matched against this list.")}
       </p>
 
       {guide.hint && <GuideHint onOpen={guide.show} onDismiss={guide.dismiss} />}
       {guide.open && (
         <Guide
           id="kitchen-guide"
-          title="How your kitchen works"
+          title={t("How your kitchen works")}
           onClose={guide.close}
           items={[
             {
-              term: "Scan your fridge",
-              text: "Photograph your open fridge, or your shopping. You get a checklist: what the reader is sure of is ticked, what it isn't sure of isn't, and nothing changes until you confirm. A later scan also lists what looks used up.",
+              term: t("Scan your fridge"),
+              text: t("Photograph your open fridge, or your shopping. You get a checklist: what the reader is sure of is ticked, what it isn't sure of isn't, and nothing changes until you confirm. A later scan also lists what looks used up."),
             },
             {
-              term: "Add by name",
-              text: "Type ingredients, several at once with commas. Each is matched to Forkcast's list of 1,790 ingredients; anything it can't match is shown so you can rephrase it.",
+              term: t("Add by name"),
+              text: t("Type ingredients, several at once with commas. Each is matched to Forkcast's list of 1,790 ingredients; anything it can't match is shown so you can rephrase it."),
             },
             {
-              term: "Shopping list",
-              text: "What ran out after “I ate it”, what a recipe is missing and Worth buying picks can go on it, or type things in. Tick what you bought and it moves into your kitchen.",
+              term: t("Shopping list"),
+              text: t("What ran out after “I ate it”, what a recipe is missing and Worth buying picks can go on it, or type things in. Tick what you bought and it moves into your kitchen."),
             },
             {
-              term: "No need to add basics",
-              text: "Salt, pepper, oil, butter, flour and sugar are assumed in every kitchen.",
+              term: t("No need to add basics"),
+              text: t("Salt, pepper, oil, butter, flour and sugar are assumed in every kitchen."),
             },
             {
-              term: "When something runs out",
-              text: "After you eat a recipe, “I ate it” asks what ran out and takes it off this list. On a recipe, “Don't have it” and “Have it” fix this list too.",
+              term: t("When something runs out"),
+              text: t("After you eat a recipe, “I ate it” asks what ran out and takes it off this list. On a recipe, “Don't have it” and “Have it” fix this list too."),
             },
           ]}
         />
@@ -228,23 +231,21 @@ export function Inventory({
           aria-describedby={isDemo() ? "scan-note" : undefined}
         >
           <ScanIcon size={20} />
-          {scanning ? "Reading your photo…" : "Scan your fridge"}
+          {scanning ? t("Reading your photo…") : t("Scan your fridge")}
         </button>
         {isDemo() && (
           <button className="btn secondary sample-fridge" onClick={sampleFridge} disabled={scanning}>
-            Use a sample fridge
+            {t("Use a sample fridge")}
           </button>
         )}
         {isDemo() && !scansOn() && (
           <p id="scan-note" className="feedback">
-            Photo scanning is off in this demo, because it calls a paid AI model. Try the sample fridge, or add
-            ingredients by name.
+            {t("Photo scanning is off in this demo, because it calls a paid AI model. Try the sample fridge, or add ingredients by name.")}
           </p>
         )}
         {isDemo() && scansOn() && (
           <p id="scan-note" className="feedback">
-            A photo of your open fridge or your shopping. It's sent to Anthropic's Claude to be read; Forkcast
-            doesn't keep it. Up to 10 scans a day in this demo, or try the sample fridge.
+            {t("A photo of your open fridge or your shopping. It's sent to Anthropic's Claude to be read; Forkcast doesn't keep it. Up to 10 scans a day in this demo, or try the sample fridge.")}
           </p>
         )}
         </div>
@@ -256,22 +257,22 @@ export function Inventory({
           }}
         >
           <label className="field" htmlFor="add-ingredient">
-            Add by name
+            {t("Add by name")}
           </label>
           <div className="add-row">
             <input
               id="add-ingredient"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="e.g. chicken, rice, Zwiebeln"
+              placeholder={t("e.g. chicken, rice, Zwiebeln")}
               aria-describedby="add-hint"
             />
             <button type="submit" className="btn" disabled={busy || !input.trim()}>
-              Add
+              {t("Add")}
             </button>
           </div>
           <p id="add-hint" className="field-hint">
-            Separate several with commas. English or German names both work.
+            {t("Separate several with commas. English or German names both work.")}
           </p>
         </form>
       </div>
@@ -282,15 +283,15 @@ export function Inventory({
             <p className="error">{feedback.error}</p>
           ) : (
             <>
-              {feedback.added.length > 0 && <p>Added {feedback.added.join(", ")}.</p>}
-              {(feedback.removed?.length ?? 0) > 0 && <p>Removed {feedback.removed?.join(", ")}.</p>}
+              {feedback.added.length > 0 && <p>{t("Added {foods}.", { foods: feedback.added.join(", ") })}</p>}
+              {(feedback.removed?.length ?? 0) > 0 && <p>{t("Removed {foods}.", { foods: feedback.removed?.join(", ") })}</p>}
               {/* D66: re-adding something isn't "added" twice. */}
-              {(feedback.already?.length ?? 0) > 0 && <p>Already in your kitchen: {feedback.already?.join(", ")}.</p>}
+              {(feedback.already?.length ?? 0) > 0 && <p>{t("Already in your kitchen: {foods}.", { foods: feedback.already?.join(", ") })}</p>}
               {feedback.unknown
                 .filter((u) => feedback.suggestions[u]?.length)
                 .map((u) => (
                   <div key={u} className="did-you-mean">
-                    <p>Couldn't match “{u}”. Add instead:</p>
+                    <p>{t("Couldn't match “{word}”. Add instead:", { word: u })}</p>
                     <div className="suggest-chips">
                       {feedback.suggestions[u].map((name) => (
                         <button
@@ -308,13 +309,12 @@ export function Inventory({
                 ))}
               {feedback.unknown.some((u) => !feedback.suggestions[u]?.length) && (
                 <p className="error">
-                  Couldn't match{" "}
-                  {feedback.unknown
-                    .filter((u) => !feedback.suggestions[u]?.length)
-                    .map((u) => `“${u}”`)
-                    .join(", ")}
-                  . Try the plain food, like “chicken” or “tomatoes”; a few products, such as tomato paste or
-                  coffee, aren't on Forkcast's list of recipe ingredients.
+                  {t("Couldn't match {words}. Try the plain food, like “chicken” or “tomatoes”; a few products, such as tomato paste or coffee, aren't on Forkcast's list of recipe ingredients.", {
+                    words: feedback.unknown
+                      .filter((u) => !feedback.suggestions[u]?.length)
+                      .map((u) => `“${u}”`)
+                      .join(", "),
+                  })}
                 </p>
               )}
             </>
@@ -327,23 +327,23 @@ export function Inventory({
 
       {loadError && <LoadError error={loadError} onRetry={refresh} />}
       {loaded && items.length === 0 && (
-        <p className="empty-note">Nothing here yet. Scan your fridge or add a few ingredients to see what you can cook.</p>
+        <p className="empty-note">{t("Nothing here yet. Scan your fridge or add a few ingredients to see what you can cook.")}</p>
       )}
 
       <div className="kitchen-groups">
         {groups.map((g) => (
           <section key={g.name} aria-labelledby={`group-${g.name}`} className="kitchen-group">
             <h2 id={`group-${g.name}`} className="group-label">
-              {g.name}
+              {GROUP_NAMES[g.name]}
             </h2>
             <ul className="inventory-list">
               {g.items.map((it) => (
                 <li key={it.canonical}>
                   <span className="item-name">
                     <span className="dot" aria-hidden="true" style={{ background: foodColor(it.canonical, it.family ?? null) }} />
-                    {it.name ?? pretty(it.canonical)}
+                    <span className="item-text">{it.name ?? pretty(it.canonical)}</span>
                   </span>
-                  <button className="remove" onClick={() => remove(it.canonical)} aria-label={`Remove ${it.name ?? pretty(it.canonical)}`}>
+                  <button className="remove" onClick={() => remove(it.canonical)} aria-label={t("Remove {name}", { name: it.name ?? pretty(it.canonical) })}>
                     <CloseIcon size={18} />
                   </button>
                 </li>

@@ -3,6 +3,8 @@ import { api, isDemo, type Profile, type Targets, type WeightPlan } from "../api
 import { ProfileForm } from "./ProfileForm";
 import { rememberSample } from "../sample";
 import { PlanLine } from "./Today";
+import { t, tx, whole } from "../i18n";
+import { LangSwitch } from "../LangSwitch";
 
 /** First visit (D68, replacing D16's walkthrough).
  *
@@ -16,16 +18,16 @@ type Stage = "value" | "how" | "profile" | "day";
 
 const STEPS = [
   {
-    title: "Your kitchen",
-    text: "Scan your shopping or type it in, in English or German. You tick a checklist first, so nothing misread is saved.",
+    title: t("Your kitchen"),
+    text: t("Scan your shopping or type it in, in English or German. You tick a checklist first, so nothing misread is saved."),
   },
   {
-    title: "Pick a meal",
-    text: "87,861 recipes, best fits first: what you have, the dishes you like and what's left of today's calories and protein.",
+    title: t("Pick a meal"),
+    text: t("87,861 recipes, best fits first: what you have, the dishes you like and what's left of today's calories and protein."),
   },
   {
-    title: "Say you ate it",
-    text: "Tap “I ate it”, or log anything else by photo, barcode or a few words. With your weigh-ins, Forkcast learns what you really burn.",
+    title: t("Say you ate it"),
+    text: t("Tap “I ate it”, or log anything else by photo, barcode or a few words. With your weigh-ins, Forkcast learns what you really burn."),
   },
 ];
 
@@ -51,24 +53,24 @@ export function Intro({
   if (stage === "value")
     return (
       <div className="intro">
+        <LangSwitch />
         <p className="kicker">Forkcast</p>
-        <h1>Meals that fit your fridge and your goal.</h1>
+        <h1>{t("Meals that fit your fridge and your goal.")}</h1>
         <p className="intro-tagline">
-          It picks recipes from what you already have and what's left of today's calories and protein, and learns
-          what your body really burns.
+          {t("It picks recipes from what you already have and what's left of today's calories and protein, and learns what your body really burns.")}
         </p>
         <button className="btn" onClick={() => to("how")}>
-          Get started
+          {t("Get started")}
         </button>
-        {isDemo() && <p className="intro-note">A demo: no sign-up, private to this browser.</p>}
+        {isDemo() && <p className="intro-note">{t("A demo: no sign-up, private to this browser.")}</p>}
       </div>
     );
 
   if (stage === "how")
     return (
       <div className="intro">
-        <p className="kicker">How it works</p>
-        <h1>Three steps a day</h1>
+        <p className="kicker">{t("How it works")}</p>
+        <h1>{t("Three steps a day")}</h1>
         <ol className="intro-steps">
           {STEPS.map((s, i) => (
             <li key={s.title}>
@@ -85,8 +87,7 @@ export function Intro({
         {isDemo() && (
           // D57: what this demo kitchen starts with, said before anyone wonders.
           <p className="intro-note intro-demo">
-            This demo kitchen already has 25 ingredients and two dishes cooked earlier this week, so you can pick a
-            meal straight away.
+            {t("This demo kitchen already has 25 ingredients and two dishes cooked earlier this week, so you can pick a meal straight away.")}
           </p>
         )}
         <button
@@ -97,10 +98,10 @@ export function Intro({
             to("profile");
           }}
         >
-          Set my targets
+          {t("Set my targets")}
         </button>
         <button className="intro-skip" onClick={() => to("value")}>
-          Back
+          {t("Back")}
         </button>
       </div>
     );
@@ -110,7 +111,7 @@ export function Intro({
       <div className="screen intro-profile">
         <ProfileForm
           initial={null}
-          kicker="Last step"
+          kicker={t("Last step")}
           offerSample={isDemo()}
           onSaved={(_p: Profile, targets, plan, sample) => {
             rememberSample(sample);
@@ -121,29 +122,28 @@ export function Intro({
       </div>
     );
 
-  const t = saved!.targets;
+  const targets = saved!.targets;
   return (
     <div className="intro">
-      <p className="kicker">{saved!.sample ? "The sample person's targets" : "Your targets"}</p>
-      <h1>Here's your day</h1>
+      <p className="kicker">{saved!.sample ? t("The sample person's targets") : t("Your targets")}</p>
+      <h1>{t("Here's your day")}</h1>
       <div className="day-targets">
         <div>
-          <strong>{Math.round(t.calories).toLocaleString("en-GB")}</strong> kcal a day
+          {tx("{calories} kcal a day", { calories: <strong>{whole(targets.calories)}</strong> })}
         </div>
         <div>
-          <strong>{Math.round(t.protein_g)} g</strong> protein
+          {tx("{grams} protein", { grams: <strong>{whole(targets.protein_g)} g</strong> })}
         </div>
       </div>
       {saved!.plan && <PlanLine plan={saved!.plan} />}
       <p className="day-note">
-        That's a formula's estimate. After about two weeks of weigh-ins and complete days, Forkcast learns what you
-        really burn and adjusts it.
+        {t("That's a formula's estimate. After about two weeks of weigh-ins and complete days, Forkcast learns what you really burn and adjusts it.")}
       </p>
       <button className="btn" onClick={() => onDone("cook")}>
-        See meals that fit
+        {t("See meals that fit")}
       </button>
       <button className="intro-skip" onClick={() => onDone("today")}>
-        See my day
+        {t("See my day")}
       </button>
     </div>
   );

@@ -16,6 +16,9 @@ when the pace would need more, the plan slows down and says why.
 import math
 from typing import Mapping
 
+from . import lang
+from .lang import tr
+
 ACTIVITY_FACTORS = {
     "sedentary": 1.2,
     "light": 1.375,
@@ -93,10 +96,11 @@ def goal_problem(profile: Mapping) -> str | None:
         return None
     low, _ = healthy_range_kg(profile["height_cm"])
     if goal < low:
-        return (f"{goal:g} kg is below a healthy weight for {profile['height_cm']:g} cm "
-                f"(from about {low:g} kg). Forkcast won't plan for it.")
+        return tr("{goal} kg is below a healthy weight for {height} cm (from about {low} kg). "
+                  "Forkcast won't plan for it.",
+                  goal=lang.num(goal), height=lang.num(profile["height_cm"]), low=lang.num(low))
     if profile["age"] < 18 and goal < profile["weight_kg"] - KEEP_BAND_KG:
-        return "Weight-loss plans are for adults. Please talk to a doctor about your weight goal."
+        return tr("Weight-loss plans are for adults. Please talk to a doctor about your weight goal.")
     return None
 
 
@@ -138,13 +142,13 @@ def plan(profile: Mapping) -> dict | None:
         change = min(wanted, cap, room)
         if change <= 0:
             warn = True
-            limited = ("What you burn is already close to a safe minimum, so Forkcast won't plan "
-                       "a deficit. A doctor or dietitian can help with this goal.")
+            limited = tr("What you burn is already close to a safe minimum, so Forkcast won't plan "
+                         "a deficit. A doctor or dietitian can help with this goal.")
         elif change < wanted - 1 and room <= cap:
             warn = True
-            limited = "Slowed down to keep your daily calories above a safe minimum."
+            limited = tr("Slowed down to keep your daily calories above a safe minimum.")
         elif change < wanted - 1:
-            limited = "Slowed down: Forkcast keeps the deficit to at most a quarter of what you burn."
+            limited = tr("Slowed down: Forkcast keeps the deficit to at most a quarter of what you burn.")
         calories = daily_burn - change
         direction = "lose"
     else:

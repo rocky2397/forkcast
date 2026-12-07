@@ -1,5 +1,6 @@
 // D49: a meal being built from ingredients, and the sums the form shows.
 // The server works the logged totals out again from the same USDA values.
+import { half, portionName, t, whole } from "./i18n";
 import type { Food, FoodForm, MealProduct, Product } from "./api";
 
 /** D49: one ingredient of a meal being built, with how much of it. */
@@ -44,7 +45,7 @@ function productPortions(p: Product): { label: string; grams: number }[] {
 export function productPart(p: Product, grams: string): Part {
   const food: Food = {
     canonical: "",
-    name: p.name ?? "Unnamed product",
+    name: p.name ?? t("Unnamed product"),
     checked: true,
     usda: "",
     fdc_id: 0,
@@ -99,8 +100,7 @@ export function wholeRow(name: string, per_100g: Food["per_100g"], gramsPerMeal:
 
 /** D73: "1 meal", "½ meal", "2 meals". */
 export function mealsText(n: number): string {
-  const amount = n === 0.5 ? "½" : String(Math.round(n * 100) / 100);
-  return `${amount} meal${n > 1 ? "s" : ""}`;
+  return n <= 1 ? t("{n} meal", { n: half(n) }) : t("{n} meals", { n: half(n) });
 }
 
 /** What the server is sent for a product row. */
@@ -128,7 +128,7 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  *  USDA's longer descriptions up to their first "or". */
 export function unitLabel(label: string, grams: number): string {
   const short = label.replace(/^1 /, "").split(/ or |, /)[0];
-  return `× ${short} (${Math.round(grams).toLocaleString("en")} g)`;
+  return `× ${portionName(short)} (${whole(grams)} g)`;
 }
 
 export function formOf(p: Part): FoodForm {

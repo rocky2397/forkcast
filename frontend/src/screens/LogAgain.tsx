@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { api, type RecentMeal } from "../api";
 import { StarIcon } from "../Icons";
+import { t, whole as fmt } from "../i18n";
 
-const fmt = (n: number) => Math.round(n).toLocaleString("en");
 const SHOWN = 4;
 
 /** D50: meals typed or built before, to log again in one tap. Starred ones stay on top.
@@ -37,7 +37,7 @@ export function LogAgain({
 
   return (
     <section className="again" aria-labelledby="again-title">
-      <h3 id="again-title" className="again-title">Log again</h3>
+      <h3 id="again-title" className="again-title">{t("Log again")}</h3>
       <ul className="again-list">
         {shown.map((m) => (
           <li key={m.meal_id} className="again-item">
@@ -45,7 +45,7 @@ export function LogAgain({
               type="button"
               className={m.favourite ? "star star-on" : "star"}
               aria-pressed={m.favourite}
-              aria-label={m.favourite ? `Unstar ${m.name}` : `Star ${m.name}: keep it at the top`}
+              aria-label={m.favourite ? t("Unstar {name}", { name: m.name }) : t("Star {name}: keep it at the top", { name: m.name })}
               onClick={() => run(m.meal_id, () => api.setFavourite(m.meal_id, !m.favourite))}
               disabled={busy !== null}
             >
@@ -59,20 +59,20 @@ export function LogAgain({
               <button
                 type="button"
                 className="pill"
-                aria-label={`Log ${m.name} again`}
+                aria-label={t("Log {name} again", { name: m.name })}
                 onClick={() => run(m.meal_id, () => api.logAgain(m.meal_id, loggedAt))}
                 disabled={busy !== null}
               >
-                {busy === m.meal_id ? "…" : "Log"}
+                {busy === m.meal_id ? "…" : t("Log")}
               </button>
               <button
                 type="button"
                 className="link-button again-add"
-                aria-label={`Add ${m.name} to a new meal`}
+                aria-label={t("Add {name} to a new meal", { name: m.name })}
                 onClick={() => onAddToMeal(m)}
                 disabled={busy !== null}
               >
-                Add to meal
+                {t("Add to meal")}
               </button>
             </span>
           </li>
@@ -80,7 +80,7 @@ export function LogAgain({
       </ul>
       {meals.length > SHOWN && (
         <button type="button" className="link-button" onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show ${meals.length - SHOWN} more`}
+          {all ? t("Show fewer") : t("Show {n} more", { n: meals.length - SHOWN })}
         </button>
       )}
     </section>

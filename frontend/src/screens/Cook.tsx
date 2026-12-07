@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isDemo, scansOn, type CookableRecipe, type DaySummary, type MacroFocus } from "../api";
 import { CookingCard } from "../CookingCard";
-import { mealOfDay } from "../format";
+import { mealOfDay, whatsFor } from "../format";
 import { ScanIcon } from "../Icons";
 import { InstallHint } from "../InstallHint";
 import { Leftovers } from "./Leftovers";
 import { errorText } from "../LoadError";
 import { RecipeCard } from "./Recipes";
+import { locale, t, tx } from "../i18n";
 
-const MACROS = [["protein_g", "protein"], ["carbs_g", "carbs"], ["fat_g", "fat"]] as const;
+const MACROS = [["protein_g", t("protein")], ["carbs_g", t("carbs")], ["fat_g", t("fat")]] as const;
 
 /** D76: "To go: 113 g protein · 252 g carbs. Over: 5 g fat." Null with nothing to say. */
 function macrosLeft({ targets, totals }: DaySummary): string | null {
@@ -20,7 +21,7 @@ function macrosLeft({ targets, totals }: DaySummary): string | null {
     if (grams > 0) toGo.push(`${grams} g ${name}`);
     if (grams < 0) over.push(`${-grams} g ${name}`);
   }
-  const parts = [toGo.length && `To go: ${toGo.join(" · ")}.`, over.length && `Over: ${over.join(" · ")}.`];
+  const parts = [toGo.length && t("To go: {macros}.", { macros: toGo.join(" · ") }), over.length && t("Over: {macros}.", { macros: over.join(" · ") })];
   return parts.filter(Boolean).join(" ") || null;
 }
 
@@ -75,22 +76,22 @@ export function Cook({
 
   return (
     <div className="screen cook">
-      <p className="kicker">{new Date().toLocaleDateString("en", { weekday: "long" })}</p>
-      <h1 className="display">What's for {meal}?</h1>
+      <p className="kicker">{new Date().toLocaleDateString(locale, { weekday: "long" })}</p>
+      <h1 className="display">{whatsFor(meal)}</h1>
       {left != null && (
         <p className="lead">
           {left >= 0 ? (
             <>
-              <strong>{left.toLocaleString("en")} kcal</strong> left today
+              {tx("{calories} left today", { calories: <strong>{left.toLocaleString(locale)} kcal</strong> })}
             </>
           ) : (
             <>
-              <strong>{(-left).toLocaleString("en")} kcal</strong> over today
+              {tx("{calories} over today", { calories: <strong>{(-left).toLocaleString(locale)} kcal</strong> })}
             </>
           )}
           .{" "}
           <button className="link" onClick={onDay}>
-            See your day
+            {t("See your day")}
           </button>
         </p>
       )}
@@ -103,13 +104,16 @@ export function Cook({
 
       <section className="fridge-card" aria-labelledby="fridge-title">
         <h2 id="fridge-title" className="group-label">
-          Your fridge
+          {t("Your fridge")}
         </h2>
         <p>
           {fridge
-            ? `${fridge.items} ${fridge.items === 1 ? "thing" : "things"} in your kitchen${
-                fridge.list ? `, ${fridge.list} on your shopping list` : ""
-              }.`
+            ? [
+                fridge.items === 1 ? t("1 thing in your kitchen") : t("{n} things in your kitchen", { n: fridge.items }),
+                fridge.list > 0 && t("{n} on your shopping list", { n: fridge.list }),
+              ]
+                .filter(Boolean)
+                .join(", ") + "."
             : " "}
         </p>
         <input
@@ -126,30 +130,30 @@ export function Cook({
         <div className="fridge-actions">
           {scansOn() && (
             <button className="btn scan-primary" onClick={() => fileRef.current?.click()}>
-              <ScanIcon size={20} /> Scan your fridge
+              <ScanIcon size={20} /> {t("Scan your fridge")}
             </button>
           )}
           {isDemo() && (
             <button className={scansOn() ? "btn secondary" : "btn"} onClick={() => onScan({ sample: true })}>
-              Use a sample fridge
+              {t("Use a sample fridge")}
             </button>
           )}
           <button className="link" onClick={onKitchen}>
-            See what's in your fridge
+            {t("See what's in your fridge")}
           </button>
         </div>
       </section>
 
       <section aria-labelledby="fits-title">
         <h2 id="fits-title" className="section-title">
-          {meals?.away ? "One thing away" : "Meals that fit"}
+          {meals?.away ? t("One thing away") : t("Meals that fit")}
         </h2>
         {error && <p className="error">{error}</p>}
         {meals && meals.recipes.length === 0 && (
           <p className="empty-note">
             {fridge?.items === 0
-              ? "Your kitchen is empty. Scan your fridge or add a few things to see meals that fit."
-              : "Nothing fits what's in your kitchen yet. Update your fridge to see meals."}
+              ? t("Your kitchen is empty. Scan your fridge or add a few things to see meals that fit.")
+              : t("Nothing fits what's in your kitchen yet. Update your fridge to see meals.")}
           </p>
         )}
         <div className="cook-picks">
@@ -158,14 +162,14 @@ export function Cook({
           ))}
         </div>
         <button className="btn secondary see-all" onClick={onAllMeals}>
-          See all meals
+          {t("See all meals")}
         </button>
       </section>
 
       <p className="cook-log">
-        Ate something else?{" "}
+        {t("Ate something else?")}{" "}
         <button className="link" onClick={onLog}>
-          Log it
+          {t("Log it")}
         </button>
       </p>
 

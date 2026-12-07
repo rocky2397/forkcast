@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { api, type ListItem } from "../api";
 import { CloseIcon } from "../Icons";
 import { errorText } from "../LoadError";
+import { t } from "../i18n";
 
 const WHY: Record<ListItem["reason"], string> = {
-  ran_out: "Ran out",
-  missing: "For a recipe",
-  worth_buying: "Worth buying",
+  ran_out: t("Ran out"),
+  missing: t("For a recipe"),
+  worth_buying: t("Worth buying"),
   typed: "",
 };
 
@@ -50,8 +51,8 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
       setTyped("");
       setNote(
         [
-          r.already.length ? `Already on the list: ${r.already.join(", ")}.` : "",
-          r.unknown.length ? `Couldn't match ${r.unknown.map((u) => `“${u}”`).join(", ")}.` : "",
+          r.already.length ? t("Already on the list: {foods}.", { foods: r.already.join(", ") }) : "",
+          r.unknown.length ? t("Couldn't match {words}.", { words: r.unknown.map((u) => `“${u}”`).join(", ") }) : "",
         ]
           .filter(Boolean)
           .join(" ") || null,
@@ -63,7 +64,7 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
       const r = await api.boughtFromList([...got]);
       setItems(r.items);
       setGot(new Set());
-      setNote(r.moved.length ? `In your kitchen now: ${r.moved.join(", ")}.` : null);
+      setNote(r.moved.length ? t("In your kitchen now: {foods}.", { foods: r.moved.join(", ") }) : null);
       onKitchenChange();
     });
 
@@ -85,17 +86,16 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
   return (
     <section className="buy-list" aria-labelledby="buy-list-title">
       <h2 id="buy-list-title" className="group-label">
-        Shopping list
+        {t("Shopping list")}
       </h2>
       {items && items.length === 0 && (
         <p className="scan-hint">
-          Nothing on it yet. What ran out after “I ate it”, what a recipe is missing and Worth buying picks can go
-          here, or add something below.
+          {t("Nothing on it yet. What ran out after “I ate it”, what a recipe is missing and Worth buying picks can go here, or add something below.")}
         </p>
       )}
       {items && items.length > 0 && (
         <>
-          <p className="scan-hint">Tick what you bought; it goes into your kitchen.</p>
+          <p className="scan-hint">{t("Tick what you bought; it goes into your kitchen.")}</p>
           <ul className="scan-list">
             {items.map((it) => (
               <li key={it.canonical}>
@@ -103,7 +103,7 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
                   <input type="checkbox" checked={got.has(it.canonical)} onChange={() => toggle(it.canonical)} />
                   <span className="scan-name">
                     {it.name}
-                    {it.in_kitchen && <span className="scan-why">Already in your kitchen</span>}
+                    {it.in_kitchen && <span className="scan-why">{t("Already in your kitchen")}</span>}
                   </span>
                   {WHY[it.reason] && <span className="scan-qty">{WHY[it.reason]}</span>}
                 </label>
@@ -111,7 +111,7 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
                   className="remove"
                   onClick={() => remove(it.canonical)}
                   disabled={busy}
-                  aria-label={`Take ${it.name} off the list`}
+                  aria-label={t("Take {name} off the list", { name: it.name })}
                 >
                   <CloseIcon size={18} />
                 </button>
@@ -120,7 +120,7 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
           </ul>
           {got.size > 0 && (
             <button className="btn buy-done" onClick={bought} disabled={busy}>
-              Put {got.size} in your kitchen
+              {t("Put {n} in your kitchen", { n: got.size })}
             </button>
           )}
         </>
@@ -133,13 +133,13 @@ export function ShoppingList({ onKitchenChange }: { onKitchenChange: () => void 
         }}
       >
         <input
-          aria-label="Add to the shopping list"
+          aria-label={t("Add to the shopping list")}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          placeholder="e.g. milk, Haferflocken"
+          placeholder={t("e.g. milk, Haferflocken")}
         />
         <button type="submit" className="btn secondary" disabled={busy || !typed.trim()}>
-          Add to list
+          {t("Add to list")}
         </button>
       </form>
       {note && (

@@ -17,7 +17,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from . import embeddings
+from . import embeddings, lang
+from .lang import tr
 from .normalize import _clean
 from .recipes import STAPLES
 
@@ -188,12 +189,17 @@ def default_portion(portions: list[dict]) -> str | None:
 
 
 def label(canonical: str) -> str:
-    return DISPLAY.get(canonical) or canonical.replace("_", " ")
+    return lang.food(canonical) or DISPLAY.get(canonical) or canonical.replace("_", " ")
 
 
 def kitchen_label(canonical: str) -> str:
     """How an ingredient reads in the kitchen list: "oats", not "oat" (D60)."""
-    return PLURALS.get(canonical) or canonical.replace("_", " ")
+    return lang.food(canonical) or PLURALS.get(canonical) or canonical.replace("_", " ")
+
+
+def recipe_word(canonical: str) -> bool:
+    """Whether it's an ingredient recipes use (not just a food that can be logged)."""
+    return canonical in embeddings.vocabulary()
 
 
 def kitchen_match(normalizer, raw: str) -> str | None:
@@ -203,14 +209,26 @@ def kitchen_match(normalizer, raw: str) -> str | None:
     people log with (D55) when they name a recipe ingredient: "Leinsamen" is
     flaxseed. Only as a fallback, so "paprika" in a kitchen stays the spice
     recipes mean, while in a meal it's the vegetable.
+
+    D80: in the German app, an ingredient's German name as the app shows it
+    comes first (there "Paprika" is the vegetable, the spice "Paprikapulver").
     """
-    found = normalizer.match(raw)
+    shown = lang.ingredient(raw)
+    if shown and not recipe_word(shown):  # skyr can be logged, but no recipe asks for it
+        shown = None
+    found = (shown if lang.german() else None) or normalizer.match(raw) or shown
     if found is not None:
         return found
     key = {_clean(n): k for k, names in _ALIASES.items() for n in names}.get(_clean(raw))
     if key and normalizer.match(key.replace("_", " ")) == key:
         return key
     return None
+
+
+def _median(source: str) -> str:
+    """"median of 12 products sold in Germany", in the app's language (D80). USDA names stay as they are."""
+    n = re.search(r"\d+", source)
+    return tr("median of {n} products sold in Germany", n=n[0]) if n else source
 
 
 def food(canonical: str) -> dict | None:
@@ -227,7 +245,7 @@ def food(canonical: str) -> dict | None:
             "default_portion": None if canonical in DRINKS else (
                 _START_AT[canonical] if canonical in _START_AT and any(p["label"] == _START_AT[canonical] for p in portions)
                 else default_portion(portions)),
-            "usda": r["usda"],
+            "usda": _median(r["usda"]) if r.get("source") == "openfoodfacts" else r["usda"],
             # D55: where the numbers come from: the USDA's tables, or the
             # median of German packs on Open Food Facts.
             "source": r.get("source", "usda"),
@@ -241,7 +259,7 @@ def food(canonical: str) -> dict | None:
     out["cooked"] = form(row["cooked"]) if "cooked" in row else None
     out["canned"] = form(row["canned"]) if "canned" in row else None  # D64
     family = next((f for f in FAT_FAMILIES if canonical in f), None)
-    out["variants"] = [{"canonical": k, "name": VARIANT_NAMES.get(k) or label(k), "fat_g": table()[k]["fat_g"]}
+    out["variants"] = [{"canonical": k, "name": tr(VARIANT_NAMES[k]) if k in VARIANT_NAMES else label(k), "fat_g": table()[k]["fat_g"]}
                        for k in family if k in table()] if family else None
     return out
 
@@ -266,7 +284,11 @@ def lookup(normalizer, raw: str) -> dict:
     canned = bool(_CANNED.search(raw))
     drop = COOKED_WORDS | (_CANNED_FILLER if canned else set())
     text = " ".join(w for w in words if w not in drop)
-    canonical = aliases().get(text) or (normalizer.match(text) if text else None)
+    shown = lang.ingredient(text)  # D80: its German name, as the app shows it
+    if shown not in table():
+        shown = None
+    canonical = (aliases().get(text) or (shown if lang.german() else None)
+                 or (normalizer.match(text) if text else None) or shown)
     if canonical and (fat := _FAT.search(raw)):
         canonical = _by_fat(canonical, float(fat.group(1).replace(",", ".")))
     found = food(canonical) if canonical else None
@@ -381,7 +403,7 @@ def parse(normalizer, raw: str) -> dict:
     for text, amount in segments:
         dish = dishes().get(_clean(text))
         if dish is not None:
-            name, items = dish
+            name, items = tr(dish[0]), dish[1]
             times = amount["count"] if amount and "count" in amount else 1
             dish_names.append(name)
             parts += [{"food": food(c), "grams": round(g * times, 1), "cooked": cooked, "canned": False, "dish": name}
@@ -471,13 +493,13 @@ def teaches_taste(canonicals: list[str]) -> bool:
 def rate_note(ingredients: list[dict]) -> str:
     """Why a built or typed meal can't be rated, in the words the meal list shows (D60)."""
     if not ingredients:
-        return "No rating: Forkcast can't tell what's in a meal typed as numbers. Add it by ingredients to rate it."
+        return tr("No rating: Forkcast can't tell what's in a meal typed as numbers. Add it by ingredients to rate it.")
     if len(ingredients) == 1:
-        return ("No rating: a single food doesn't say what you like to cook. "
-                "Meals with two or more ingredients can be rated.")
+        return tr("No rating: a single food doesn't say what you like to cook. "
+                  "Meals with two or more ingredients can be rated.")
     usable = taste_ingredients([i["canonical"] for i in ingredients if i.get("canonical")])
     if not usable:
-        return ("No rating: none of these foods are recipe ingredients, so the recipe feed "
-                "has nothing to learn from.")
-    return (f"No rating: only {label(usable[0])} is a recipe ingredient here, and the recipe feed "
-            "needs two to learn what you like. Basics like oil or salt don't count.")
+        return tr("No rating: none of these foods are recipe ingredients, so the recipe feed "
+                  "has nothing to learn from.")
+    return tr("No rating: only {food} is a recipe ingredient here, and the recipe feed "
+              "needs two to learn what you like. Basics like oil or salt don't count.", food=label(usable[0]))
