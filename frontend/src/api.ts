@@ -380,6 +380,8 @@ export interface RecipeDetail {
   minutes: number;
   description: string | null;
   steps: string[];
+  /** D79: some measures were turned into metric ones. */
+  converted: boolean;
   calories: number | null;
   protein_g: number | null;
   carbs_g: number | null;

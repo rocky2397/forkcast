@@ -1069,3 +1069,16 @@ def test_the_list_refuses_odd_input(client):
     assert client.post("/api/list", json={"items": []}).status_code == 422
     assert client.post("/api/list", json={"items": ["x" * 81]}).status_code == 422
     assert client.post("/api/list", json={"items": ["yeast"], "reason": "because"}).status_code == 422
+
+
+# D79: metric recipes.
+def test_a_recipe_opens_in_metric(client):
+    with main.connect() as con:
+        con.execute("UPDATE recipes SET steps = ? WHERE id = 1", ('["preheat oven to 350 degrees"]',))
+    r = client.get("/api/recipes/1").json()
+    assert r["steps"] == ["preheat oven to 180 °C"] and r["converted"]
+    with main.connect() as con:  # the corpus keeps the author's text
+        assert "350 degrees" in con.execute("SELECT steps FROM recipes WHERE id = 1").fetchone()[0]
+        con.execute("UPDATE recipes SET steps = ? WHERE id = 1", ('["chop the leek"]',))
+    r = client.get("/api/recipes/1").json()
+    assert r["steps"] == ["chop the leek"] and not r["converted"]

@@ -15,9 +15,9 @@ tells you what to buy to unlock more.
   recipes you can really cook: 65% → 92%. Suggested swaps a cook would use:
   33% → 95%. A typed German food within 10% of the calories on its pack:
   64% → 76%. [How the tests work](#evaluation)
-- **Decisions in writing.** 78 product decisions, each with the options turned
+- **Decisions in writing.** 79 product decisions, each with the options turned
   down and why ([APP_DECISIONS.md](APP_DECISIONS.md)).
-- **Built to ship.** 536 tests and a browser test of a first visit on every
+- **Built to ship.** 599 tests and a browser test of a first visit on every
   change, a check of the live demo after every deploy, and no serious
   accessibility problems on any screen.
 - **Built with AI.** Claude Code wrote most of the code; the product calls
@@ -74,6 +74,9 @@ comparison.
 2. **The recipes.** The 87,861 food.com recipes were matched to the same list
    once, ahead of time. A recipe with a line that can't be matched is left out
    of the suggestions, because the app couldn't tell whether you have it.
+   They are American, so opening one turns its method into °C, grams,
+   millilitres and centimetres; a number that could mean either unit stays as
+   the author wrote it (D79).
 3. **Cookable now.** A recipe is cookable when every ingredient is in your
    kitchen. Basics (salt, pepper, water, oil, butter, flour, sugar) are assumed
    to be in every kitchen. Recipes missing one or two things get their own
@@ -471,7 +474,7 @@ hard for any method. Details:
 - **Corpus:** 87,861 recipes and ~794k ingredient rows, with per-serving
   nutrition.
 - **Vision cost:** about $0.005 per Haiku scan. Barcode lookups cost nothing.
-- **Tests:** 536 pytest tests in about three seconds, offline and without the
+- **Tests:** 599 pytest tests in about three seconds, offline and without the
   corpus, frontend lint and build, and a browser smoke test of a first visit,
   all in CI. 55 of the pytest tests need the Epicure weights; CI caches them and
   fails rather than skip those tests.
@@ -505,7 +508,7 @@ current screens have none.
 ## Design decisions
 
 Every non-obvious choice is logged with its alternatives and why they were
-rejected: 78 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
+rejected: 79 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
 [`EPICURE_PAPER_NOTES.md`](EPICURE_PAPER_NOTES.md) covers what the embeddings
 can and cannot do. A few that shaped the app:
 

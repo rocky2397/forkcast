@@ -436,6 +436,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 }
 .swap-note strong { color: var(--accent); }
 
+.field-hint.metric-note { margin-bottom: 14px; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; counter-reset: step; }
 .steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; font-size: 15px; line-height: 1.55; counter-increment: step; }
 .steps li::before {
