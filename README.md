@@ -15,7 +15,7 @@ tells you what to buy to unlock more.
   recipes you can really cook: 65% → 92%. Suggested swaps a cook would use:
   33% → 95%. A typed German food within 10% of the calories on its pack:
   64% → 76%. [How the tests work](#evaluation)
-- **Decisions in writing.** 75 product decisions, each with the options turned
+- **Decisions in writing.** 76 product decisions, each with the options turned
   down and why ([APP_DECISIONS.md](APP_DECISIONS.md)).
 - **Built to ship.** 522 tests and a browser test of a first visit on every
   change, a check of the live demo after every deploy, and no serious
@@ -39,7 +39,7 @@ counted only as [anonymous totals](https://rockyyyy2397-forkcast.hf.space/stats)
 
 | Cook | Recipes | Recipe | Worth buying | Progress | Kitchen |
 |---|---|---|---|---|---|
-| <img src="docs/screenshots/cook.jpg" width="140" alt="Cook, the home screen on a phone: what's for lunch, calories and protein left today, the recipe being cooked, the fridge (how many things are in the kitchen and on the shopping list, a scan button and See what's in your fridge) and the three meals that fit best"> | <img src="docs/screenshots/recipes.jpg" width="140" alt="Recipe feed on a phone: tabs for cookable now, one away and two away; each recipe shows coloured dots for its main ingredients, how many you have, which cooked dish it is like (“Like your Foil Chicken Casserole for 1”), whether it fits what's left today, and a link down to what is worth buying"> | <img src="docs/screenshots/recipe.jpg" width="140" alt="Recipe page: title, a three-line author's note with Read more, calories and macros, and the ingredients you already have"> | <img src="docs/screenshots/shopping.jpg" width="140" alt="Worth buying, for someone losing weight: yeast unlocks 238 recipes, then onion 90 more, then baking powder 131 more, each with example dishes, and a note that desserts are not counted"> | <img src="docs/screenshots/today.jpg" width="140" alt="Progress, your day: a ring with calories left, protein, carbs and fat bars with grams to go, and today's meals"> | <img src="docs/screenshots/kitchen.jpg" width="140" alt="Kitchen, one tap from Cook: a scan button, an add-by-name field, the shopping list and the ingredients grouped by kind"> |
+| <img src="docs/screenshots/cook.jpg" width="140" alt="Cook, the home screen on a phone: what's for lunch, calories, protein, carbs and fat left today, the recipe being cooked, the fridge (how many things are in the kitchen and on the shopping list, a scan button and See what's in your fridge) and the three meals that fit best"> | <img src="docs/screenshots/recipes.jpg" width="140" alt="Recipe feed on a phone: tabs for cookable now, one away and two away; each recipe shows coloured dots for its main ingredients, how many you have, which cooked dish it is like (“Like your Foil Chicken Casserole for 1”), whether it fits what's left today, and a link down to what is worth buying"> | <img src="docs/screenshots/recipe.jpg" width="140" alt="Recipe page: title, a three-line author's note with Read more, calories and macros, and the ingredients you already have"> | <img src="docs/screenshots/shopping.jpg" width="140" alt="Worth buying, for someone losing weight: yeast unlocks 238 recipes, then onion 90 more, then baking powder 131 more, each with example dishes, and a note that desserts are not counted"> | <img src="docs/screenshots/today.jpg" width="140" alt="Progress, your day: a ring with calories left, protein, carbs and fat bars with grams to go, and today's meals"> | <img src="docs/screenshots/kitchen.jpg" width="140" alt="Kitchen, one tap from Cook: a scan button, an add-by-name field, the shopping list and the ingredients grouped by kind"> |
 | Fridge, pick, ate it | What you can cook, best first | What you have, and one-tap fixes | Three buys that unlock the most | Calories and macros left | What Forkcast matches against |
 
 ### Goals and progress
@@ -505,7 +505,7 @@ current screens have none.
 ## Design decisions
 
 Every non-obvious choice is logged with its alternatives and why they were
-rejected: 75 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
+rejected: 76 decisions in [`APP_DECISIONS.md`](APP_DECISIONS.md).
 [`EPICURE_PAPER_NOTES.md`](EPICURE_PAPER_NOTES.md) covers what the embeddings
 can and cannot do. A few that shaped the app:
 

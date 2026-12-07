@@ -135,8 +135,31 @@ async function run(page) {
       if ((await page.locator(".tabbar button").count()) !== 2) throw new Error("two tabs: Cook and Progress");
       await expectText(page.locator(".cook h1"), /What's for (breakfast|lunch|dinner)\?/, "cook heading");
       await expectText(page.locator(".cook .lead"), /kcal (left|over) today/, "what's left of today");
+      // D76: all three macros, not only the one furthest behind.
+      await expectText(page.locator(".macros-left"), /^To go: \d+ g protein · \d+ g carbs · \d+ g fat\.$/, "macros to go");
       await expectText(page.locator(".fridge-card"), /things? in your kitchen/, "the fridge card");
       await audit(page, "cook");
+      // Past a target it says so; past the day's calories it says only that.
+      const dayIs = async (macros, kcal) => {
+        await page.unroute("**/api/day?*");
+        await page.route("**/api/day?*", async (route) => {
+          const response = await route.fetch();
+          const json = await response.json();
+          json.totals = { calories: json.targets.calories - kcal };
+          for (const [k, left] of Object.entries(macros)) json.totals[k] = json.targets[k] - left;
+          await route.fulfill({ response, json });
+        });
+        await navButton(page, "Progress").click();
+        await navButton(page, "Cook").click();
+      };
+      await dayIs({ protein_g: 40, carbs_g: 0, fat_g: -5 }, 300);
+      await expectText(page.locator(".macros-left"), /^To go: 40 g protein\. Over: 5 g fat\.$/, "a macro past its target");
+      await dayIs({ protein_g: 40, carbs_g: 0, fat_g: -5 }, -120);
+      await expectText(page.locator(".cook .lead"), /120 kcal over today/, "over for the day");
+      if (await page.locator(".macros-left").count()) throw new Error("macros to go on a day past its calories");
+      await page.unroute("**/api/day?*");
+      await navButton(page, "Progress").click();
+      await navButton(page, "Cook").click();
       // "Log it" opens Progress with the meal form ready.
       await page.getByRole("button", { name: "Log it" }).click();
       await page.locator(".meal-form").waitFor();
