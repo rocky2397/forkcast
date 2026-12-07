@@ -1,7 +1,7 @@
 # Deploying Forkcast
 
 > **Status:** the public demo (D32) runs on Hugging Face Spaces at
-> https://rockyyyy2397-forkcast.hf.space, built from `deploy/huggingface/`.
+> https://www.forkcast.si, built from `deploy/huggingface/`.
 > No password-protected Render service exists; day-to-day use runs locally and
 > on the phone through Tailscale (D18). This guide and `render.yaml` are kept
 > as a ready deployment path. The Dockerfile itself is host-neutral.
@@ -54,6 +54,12 @@ On Hugging Face Spaces: [`deploy/huggingface/`](deploy/huggingface/) holds
 the whole Space, a `README.md` (Space settings) and a `Dockerfile` that builds
 Forkcast from this repo at one commit. Create a public Docker Space, add those
 two files with a commit in place of `main`, and it builds.
+
+The demo's address, `www.forkcast.si`, is the Space's custom domain: a `CNAME`
+record for `www` pointing to `hf.space`, set at the domain's registrar, which
+also forwards `forkcast.si` to it. The live check uses the Space's own address,
+`rockyyyy2397-forkcast.hf.space`, because on a custom domain Hugging Face
+answers `/health` itself.
 
 **To update the demo, press the button (D77):** on GitHub, **Actions → Deploy
 the demo → Run workflow**. It works from a phone's browser too, or as
