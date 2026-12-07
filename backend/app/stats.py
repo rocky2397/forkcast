@@ -13,6 +13,9 @@ Counts what visitors do, per day, and nothing about who they are:
   anything typed (meal names, unrecognised ingredients), profile values, or
   anything per visitor. The funnel is worked out from each visitor's random
   kitchen id held in memory; only the totals are written.
+- **Who is a visitor (D78):** a browser that sends its new kitchen id back,
+  which the app does with its second request. Scripts that scan the web never
+  do: each of their requests gets a new id, and none of them counts.
 
 Totals live in memory and are written to FORKCAST_STATS_DIR as one small JSON
 file per day (UTC), every FLUSH_SECONDS and on shutdown. On Hugging Face that
@@ -37,13 +40,13 @@ from . import demo
 log = logging.getLogger("forkcast.stats")
 
 FLUSH_SECONDS = 300
-# Stages a visitor can reach, in order; "visited" is the new kitchen itself.
-# "welcomed", "profiled" and "picks" came with D68, which went live late on
-# 21 November 2026 (UTC). Their shares count only days from STAGE_FROM on: days
-# before have no such step, and 21 November was mostly visitors who never saw
-# the welcome.
+# Stages a visitor can reach, in order; "visited" is the new visitor.
+# Shares count only days from STAGE_FROM on: the first full day of D78, which
+# stopped counting bots as visitors. Days before can't be cleaned up, because
+# nothing per visitor is stored.
 FUNNEL = ("visited", "welcomed", "profiled", "picks", "added", "opened", "cooked")
-STAGE_FROM = {"welcomed": "2026-11-22", "profiled": "2026-11-22", "picks": "2026-11-22"}
+VISITORS_FROM = "2026-12-08"
+STAGE_FROM = dict.fromkeys(FUNNEL, VISITORS_FROM)
 # Steps only the browser sees, which it reports by name (POST /api/stats/step).
 STEPS = {"welcome_finished": "welcomed"}
 # D73: other things only the browser sees, counted as plain events.
@@ -61,13 +64,14 @@ EVENTS = frozenset({
 })
 # Events whose item is worth counting, and what kind of item it must be.
 ITEMS = {"ingredient_added": str, "recipe_opened": int, "recipe_cooked": int}
-_MAX_TRACKED = 5000  # kitchens remembered for the funnel before forgetting
+_MAX_TRACKED = 5000  # kitchens remembered for the funnel; the oldest are forgotten first
 # Response-time histogram edges in ms; the last bucket is "slower than 5 s".
 TIME_BUCKETS = (10, 25, 50, 100, 250, 500, 1000, 2500, 5000)
 _MAX_ROUTES = 60  # the app has about 25; anything beyond is counted as "other"
 _MAX_STARTS = 100  # start durations kept per day
 
-# Set by the demo middleware for each request: the visitor's random kitchen id.
+# Set by the demo middleware for each request: the random kitchen id the browser
+# sent back, or None when this request is the one that got a new id (D78).
 current_kitchen: ContextVar[str | None] = ContextVar("current_kitchen", default=None)
 # False for the post-deploy check (ops/check_live.py), which sends CHECK_HEADER:
 # a check is not a visitor, so it must not show up in the public totals.
@@ -77,8 +81,8 @@ counting: ContextVar[bool] = ContextVar("counting", default=True)
 _lock = threading.Lock()
 _days: dict[str, dict] = {}
 _dirty: set[str] = set()
-_reached: dict[str, set[str]] = {}  # kitchen id -> stages reached today
-_reached_day: str | None = None
+_new_ids: dict[str, None] = {}  # ids handed out and not sent back yet, oldest first
+_reached: dict[str, set[str]] = {}  # visitor's kitchen id -> stages reached
 _vocab: frozenset[str] = frozenset()
 
 
@@ -161,33 +165,54 @@ def start(vocabulary) -> None:
     directory().mkdir(parents=True, exist_ok=True)
 
 
-def _reach(kitchen: str | None, stage: str, day: str) -> None:
-    global _reached_day
-    if kitchen is None:
-        return
-    if _reached_day != day or len(_reached) > _MAX_TRACKED:
-        _reached.clear()
-        _reached_day = day
-    stages = _reached.setdefault(kitchen, set())
-    if stage not in stages:
+def _reach(kitchen: str, stage: str, day: str) -> None:
+    """Count a stage once per visitor, and only for those counted as visitors.
+
+    Someone coming back after a restart isn't a new visitor, so their steps
+    don't count either: otherwise a share could pass 100%.
+    """
+    stages = _reached.get(kitchen)
+    if stages is not None and stage not in stages:
         stages.add(stage)
         _day(day)["funnel"][stage] += 1
 
 
-def visit() -> None:
-    """A new demo kitchen, i.e. a new visitor."""
+def _remember(ids: dict, kitchen: str, value) -> None:
+    ids[kitchen] = value
+    if len(ids) > _MAX_TRACKED:
+        del ids[next(iter(ids))]
+
+
+def new_id(kitchen: str) -> None:
+    """A new kitchen id was handed out; whether to a person is not known yet."""
     if not enabled() or not counting.get():
         return
     with _lock:
+        _remember(_new_ids, kitchen, None)
+
+
+def came_back(kitchen: str) -> None:
+    """A kitchen id was sent back; the first time, that is a new visitor (D78)."""
+    if not enabled() or not counting.get():
+        return
+    with _lock:
+        if kitchen not in _new_ids:
+            return
+        del _new_ids[kitchen]
         day = today()
-        _day(day)
-        _reach(current_kitchen.get(), "visited", day)
+        _remember(_reached, kitchen, set())
+        _reach(kitchen, "visited", day)
         _dirty.add(day)
 
 
 def event(name: str, item: str | int | None = None, stage: str | None = None) -> None:
-    """Count one event. Unknown names, items and stages are dropped, never stored."""
-    if not enabled() or not counting.get() or name not in EVENTS:
+    """Count one event. Unknown names, items and stages are dropped, never stored.
+
+    So is anything done with the request that got a new kitchen id (D78): the
+    app always opens a session first, so that is a script.
+    """
+    kitchen = current_kitchen.get()
+    if not enabled() or not counting.get() or kitchen is None or name not in EVENTS:
         return
     with _lock:
         day = today()
@@ -204,7 +229,7 @@ def event(name: str, item: str | int | None = None, stage: str | None = None) ->
             bucket = data["items"][name]
             bucket[key] = bucket.get(key, 0) + 1
         if stage in FUNNEL:
-            _reach(current_kitchen.get(), stage, day)
+            _reach(kitchen, stage, day)
         _dirty.add(day)
 
 
@@ -327,7 +352,7 @@ def summary(recipe_names) -> dict:
     events: dict[str, int] = {}
     funnel = {s: 0 for s in FUNNEL}
     items: dict[str, dict[str, int]] = {name: {} for name in ITEMS}
-    # A stage's share is out of the visitors on days that counted it (D68).
+    # A stage's share is out of the visitors on days that counted it (D68, D78).
     def counts(d: dict, s: str) -> bool:
         return s in d["counted"] and d["day"] >= STAGE_FROM.get(s, "")
 
@@ -400,10 +425,10 @@ def _share(reached: int, out_of: int) -> dict:
 
 
 def _reset_for_tests() -> None:
-    global _reached_day, _vocab
+    global _vocab
     with _lock:
         _days.clear()
         _dirty.clear()
+        _new_ids.clear()
         _reached.clear()
-        _reached_day = None
         _vocab = frozenset()
