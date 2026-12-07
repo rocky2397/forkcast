@@ -745,10 +745,14 @@ async function run(page) {
       await audit(page, "recipes, back to the list");
       await tab(page, "Today").click();
     }],
-    ["recipe honesty (D59)", async () => {
+    ["recipe honesty (D59), in metric (D79)", async () => {
       await tab(page, "Recipes").click();
       await page.locator(".recipe-card").first().click();
-      await expectText(page.locator(".amounts-note"), /without amounts/, "no amounts, said");
+      await expectText(page.locator(".amounts-note"), /lists no amounts/, "no amounts, said");
+      // D79: the method is metric.
+      const method = (await page.locator(".recipe-detail .steps").innerText()).toLowerCase();
+      const us = method.match(/\b\d{3}\s*(?:f\b|degrees f)|\d[\s-]*inch|\d\s+(?:cups?|ounces?|pounds?|quarts?)\b/);
+      if (us) throw new Error(`the method still says "${us[0]}"`);
       await page.getByRole("button", { name: "I ate it" }).click();
       await expectText(page.locator(".cook-confirm"), /How much did you eat\?/, "servings asked");
       await page.getByRole("button", { name: "Cancel" }).click();

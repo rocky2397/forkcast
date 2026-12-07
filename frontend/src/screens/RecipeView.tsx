@@ -222,8 +222,8 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
           <h2 id="ingredients" className="section-title">Ingredients</h2>
           {/* D59: food.com lists ingredients without amounts; say so rather than leave people looking. */}
           <p className="field-hint amounts-note">
-            The recipe source lists ingredients without amounts; the method gives most of them. Calories are for
-            one serving.
+            The recipe source lists no amounts. Where the method doesn't name one either, go by taste. Calories are
+            for one serving.
           </p>
           <IngredientGroup label="In your kitchen" kind="have" items={have} onFix={fix} fixing={fixing} />
           <IngredientGroup label="Missing" kind="missing" items={missing} onFix={fix} fixing={fixing} />
@@ -245,6 +245,9 @@ export function RecipeView({ id, onBack }: { id: number; onBack: () => void }) {
 
         <section aria-labelledby="method">
           <h2 id="method" className="section-title">Method</h2>
+          {recipe.converted && (
+            <p className="field-hint metric-note">Measures are metric, rounded from the original recipe.</p>
+          )}
           <ol className="steps">
             {steps.map((s, i) => (
               <li key={i}>{s}</li>

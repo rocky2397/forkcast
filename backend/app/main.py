@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
-from . import adaptive, auth, demo, embeddings, foods, goals, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
+from . import adaptive, auth, demo, embeddings, foods, goals, metric, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
 from .food_classes import NAME_TO_CLASS
 from .db import connect, current_db
 from .normalize import Normalizer, packaged
@@ -345,12 +345,15 @@ def recipe_detail(recipe_id: int):
         inv = [row["canonical"] for row in con.execute("SELECT canonical FROM inventory")]
     in_recipe = {i["canonical"] for i in ings if i["canonical"]}
     cands = [c for c in inv if c not in in_recipe]
+    original = metric.rejoin(_json.loads(r["steps"] or "[]"))
+    steps = metric.to_metric(original)  # D79: °C, g, ml and cm
     return {
         "id": r["id"],
         "name": r["name"],
         "minutes": r["minutes"],
         "description": r["description"],
-        "steps": _json.loads(r["steps"] or "[]"),
+        "steps": steps,
+        "converted": steps != original,
         "calories": r["calories"],
         "protein_g": r["protein_g"],
         "carbs_g": r["carbs_g"],
