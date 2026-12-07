@@ -4,7 +4,10 @@ No script, no external assets; colours follow the app's palette (D30), light
 and dark. Every value is escaped.
 """
 
+from datetime import date
 from html import escape
+
+from . import stats
 
 STEPS = {
     "visited": "Opened the demo",
@@ -180,10 +183,12 @@ def render(s: dict) -> str:
     peak = max((d["visitors"] for d in s["per_day"]), default=0) or 1
 
     funnel = "".join(
-        _row(label, s["funnel"][step]["share"] or 0,
-             f'{round((s["funnel"][step]["share"] or 0) * 100)}%')
+        _row(label, s["funnel"][step]["share"], f'{round(s["funnel"][step]["share"] * 100)}%')
         for step, label in STEPS.items()
-    )
+        if s["funnel"][step]["share"] is not None
+    ) or "<p>Nothing yet.</p>"
+    start = date.fromisoformat(stats.VISITORS_FROM)
+    start_text = f"{start.day} {start:%B %Y}"
     per_day = "".join(
         _row(d["day"], d["visitors"] / peak, f'{d["visitors"]:,}') for d in reversed(s["per_day"])
     ) or "<p>Nothing yet.</p>"
@@ -205,9 +210,11 @@ def render(s: dict) -> str:
 <div><strong>{last7:,}</strong>in the last 7 days</div>
 </div>
 
+<p class="note">Visitor numbers before {start_text} are too high: they include bots.
+<a href="#counting">How this is counted</a></p>
+
 <h2>How far visitors get</h2>
-<p>Share of visitors who did each at least once. The welcome, profile and meal-pick steps are counted
-from 22 November 2026, the first full day with the new welcome, out of the visitors since then.</p>
+<p>Share of new visitors since {start_text} who did each at least once.</p>
 {funnel}
 
 <h2>Visitors per day</h2>
@@ -227,11 +234,15 @@ from 22 November 2026, the first full day with the new welcome, out of the visit
 <p>Time each action took on the server, by type of action. "19 in 20" means 95% of requests were faster than that.</p>
 {_speed(s)}
 
-<h2>How this is counted</h2>
-<p class="note">A visitor is a new demo kitchen. Someone who clears their browser or switches device counts twice,
-and a server restart can count a step twice. Until 21 November 2026 a restart could also count one
-visitor many times: on 19 November, when seven updates went live, a handful of people show up as 137.
-Days are UTC. Times are grouped by type of action,
+<h2 id="counting">How this is counted</h2>
+<p class="note">Each browser gets a random ID with its first request. It counts as a visitor once it sends that ID
+back, which the app does straight away and most bots never do. Someone who clears their browser or switches
+device counts twice. Steps taken after a server restart aren't counted for people who came before it.</p>
+<p class="note">Until {start_text} every request without an ID counted as a visitor. Almost all of the 125
+on 6 December were one bot. And until 21 November a server restart could count one person many times: on
+19 November, when seven updates went live, a handful of people show up as 137. Those days can't be
+corrected, because nothing is stored about individual visitors.</p>
+<p class="note">Days are UTC. Times are grouped by type of action,
 never by the address asked for, and measured on the server, so they leave out the network.</p>
 <p class="note">Nothing personal is stored: no IP addresses, no browser details, no times finer than the day,
 nothing anyone typed, no profile values and nothing per visitor. Only these totals, one small file per day.</p>

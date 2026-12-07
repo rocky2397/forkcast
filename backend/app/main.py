@@ -111,13 +111,16 @@ async def demo_kitchen(request: Request, call_next):
     kitchen_id, path, created = await run_in_threadpool(demo.kitchen, request.headers.get(demo.HEADER))
     token = current_db.set(path)
     id_token = demo.current_id.set(kitchen_id)
-    kitchen_token = stats.current_kitchen.set(kitchen_id)
+    # D78: a visitor counts once their browser sends its id back, not before.
+    kitchen_token = stats.current_kitchen.set(None if created else kitchen_id)
     counting_token = stats.counting.set(request.headers.get(stats.CHECK_HEADER) != "1")
     began = time.perf_counter()
     status = 500  # unless a response comes back
     try:
         if created:
-            stats.visit()
+            stats.new_id(kitchen_id)
+        else:
+            stats.came_back(kitchen_id)
         response = await call_next(request)
         status = response.status_code
     finally:

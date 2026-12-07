@@ -40,7 +40,10 @@ def app(tmp_path, monkeypatch):
 
 
 def _new_visitor(client) -> str:
-    return client.get("/api/session").headers[H]
+    # What the app does when it opens: get an id, then send it back.
+    a = client.get("/api/session").headers[H]
+    client.get("/api/profile", headers={H: a})
+    return a
 
 
 def _written(tmp_path) -> str:
@@ -48,11 +51,83 @@ def _written(tmp_path) -> str:
     return "".join(p.read_text() for p in (tmp_path / "stats").glob("*.json"))
 
 
-def test_each_new_kitchen_is_one_visitor(app):
+def test_each_browser_is_one_visitor(app):
     a = _new_visitor(app)
     _new_visitor(app)
     app.get("/api/inventory", headers={H: a})  # returning visitor: not counted again
     assert stats.summary(lambda ids: {})["visitors"] == 2
+
+
+def test_a_bot_that_never_sends_its_id_back_is_not_a_visitor(app, tmp_path):
+    # D78: on 6 December a scanner's 125 requests counted as 125 visitors.
+    for path in ("/api/session", "/api/.env", "/api/users", "/api/inventory", "/api/recipes/cookable?max_missing=0"):
+        app.get(path)
+    app.get("/api/session", headers={H: "../../etc/passwd"})
+    app.get("/api/session", headers={H: "A" * 22})  # a made-up id was never handed out
+    app.get("/api/session", headers={H: "A" * 22})
+    app.post("/api/inventory", json={"items": ["saffron"]})
+    app.post("/api/stats/step", json={"step": "welcome_finished"})
+    s = stats.summary(lambda ids: {})
+    assert s["visitors"] == 0
+    assert all(step["visitors"] == 0 for step in s["funnel"].values())
+    assert s["events"] == {}
+    assert sum(r["requests"] for r in s["speed"]) == 10  # still shown under "How it runs"
+
+
+def test_opening_the_app_counts_with_the_second_request(app):
+    a = app.get("/api/session").headers[H]
+    assert stats.summary(lambda ids: {})["visitors"] == 0
+    app.get("/api/profile", headers={H: a})
+    assert stats.summary(lambda ids: {})["visitors"] == 1
+
+
+def test_someone_coming_back_after_a_restart_cannot_push_a_share_past_100(app):
+    a = _new_visitor(app)
+    stats.flush()
+    stats._reset_for_tests()  # what a restart does to memory
+    stats.start(VOCAB)
+    b = _new_visitor(app)
+    for kitchen in (a, b):
+        app.get("/api/recipes/cookable?max_missing=0", headers={H: kitchen})
+    s = stats.summary(lambda ids: {})
+    assert s["visitors"] == 2 and s["funnel"]["picks"]["visitors"] == 1
+    assert s["events"]["picks_seen"] == 2  # what people did still counts both
+
+
+def test_a_step_counts_once_even_on_another_day(app, monkeypatch):
+    a = _new_visitor(app)
+    for day in ("2026-12-10", "2026-12-11"):
+        monkeypatch.setattr(stats, "today", lambda day=day: day)
+        app.get("/api/recipes/cookable?max_missing=0", headers={H: a})
+    assert stats.summary(lambda ids: {})["funnel"]["picks"]["visitors"] == 1
+
+
+def test_remembered_ids_are_capped(app, monkeypatch):
+    # Scanners get an id per request: memory must not grow with them.
+    monkeypatch.setattr(stats, "_MAX_TRACKED", 3)
+    for _ in range(5):
+        _new_visitor(app)
+        app.get("/api/session")
+    assert len(stats._new_ids) == len(stats._reached) == 3
+    assert stats.summary(lambda ids: {})["visitors"] == 5
+
+
+def test_the_funnel_starts_after_the_bots(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(stats, "STAGE_FROM", dict.fromkeys(stats.FUNNEL, stats.VISITORS_FROM))
+    monkeypatch.setattr(stats, "today", lambda: "2026-12-07")
+    full = dict.fromkeys(stats.FUNNEL, 0)
+    bots = tmp_path / "stats" / "2026-12-06.json"
+    bots.write_text(json.dumps({"day": "2026-12-06", "funnel": {**full, "visited": 125, "picks": 1}}))
+    s = stats.summary(lambda ids: {})
+    assert s["visitors"] == 125  # the total keeps them, with a note
+    assert s["funnel"]["picks"] == {"visitors": 0, "out_of": 0, "share": None}
+    page = app.get("/stats").text
+    assert "before 8 December 2026 are too high" in page
+    assert "<p>Nothing yet.</p>" in page.split("How far visitors get")[1].split("<h2>")[0]
+    day = tmp_path / "stats" / "2026-12-08.json"
+    day.write_text(json.dumps({"day": "2026-12-08", "funnel": {**full, "visited": 4, "picks": 1}}))
+    assert stats.summary(lambda ids: {})["funnel"]["picks"] == {"visitors": 1, "out_of": 4, "share": 0.25}
+    assert "25%" in app.get("/stats").text
 
 
 def test_a_kitchen_lost_in_a_restart_is_not_a_new_visitor(app):
@@ -184,11 +259,12 @@ def test_nothing_personal_is_ever_written(app, tmp_path):
 
 
 def test_unknown_events_and_items_are_dropped(app):
-    _new_visitor(app)
+    token = stats.current_kitchen.set(_new_visitor(app))
     stats.event("made_up_event")
     stats.event("ingredient_added", item="not in the vocabulary")
     stats.event("recipe_opened", item="7")  # must be an int id
     stats.event("recipe_opened", item=True)
+    stats.current_kitchen.reset(token)
     s = stats.summary(lambda ids: {})
     assert "made_up_event" not in s["events"]
     assert s["top_ingredients_added"] == []
@@ -252,7 +328,7 @@ def test_times_are_grouped_by_action_not_address(app, tmp_path):
 
 def test_server_errors_are_counted(app, monkeypatch):
     client = TestClient(main.app, raise_server_exceptions=False)
-    a = client.get("/api/session").headers[H]
+    a = _new_visitor(client)
 
     def broken():
         raise RuntimeError("boom")
