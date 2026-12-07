@@ -8,7 +8,21 @@ import { Leftovers } from "./Leftovers";
 import { errorText } from "../LoadError";
 import { RecipeCard } from "./Recipes";
 
-const MACRO = { protein_g: "protein", carbs_g: "carbs", fat_g: "fat" } as const;
+const MACROS = [["protein_g", "protein"], ["carbs_g", "carbs"], ["fat_g", "fat"]] as const;
+
+/** D76: "To go: 113 g protein · 252 g carbs. Over: 5 g fat." Null with nothing to say. */
+function macrosLeft({ targets, totals }: DaySummary): string | null {
+  if (!targets) return null;
+  const toGo: string[] = [];
+  const over: string[] = [];
+  for (const [key, name] of MACROS) {
+    const grams = Math.round(targets[key] - totals[key]);
+    if (grams > 0) toGo.push(`${grams} g ${name}`);
+    if (grams < 0) over.push(`${-grams} g ${name}`);
+  }
+  const parts = [toGo.length && `To go: ${toGo.join(" · ")}.`, over.length && `Over: ${over.join(" · ")}.`];
+  return parts.filter(Boolean).join(" ") || null;
+}
 
 /** D72: the home screen. What's left of today, the fridge (one tap from the
  *  kitchen list and the shopping list), the three meals that fit best, and a
@@ -55,6 +69,8 @@ export function Cook({
   }, []);
 
   const left = day?.targets ? Math.round(day.targets.calories - day.totals.calories) : null;
+  // Over on calories, "to go" would read as an order to eat more.
+  const macros = day && left != null && left > 0 ? macrosLeft(day) : null;
   const meal = mealOfDay();
 
   return (
@@ -72,17 +88,13 @@ export function Cook({
               <strong>{(-left).toLocaleString("en")} kcal</strong> over today
             </>
           )}
-          {focus && focus.grams > 0 && (
-            <>
-              , {focus.grams} g {MACRO[focus.macro]} to go
-            </>
-          )}
           .{" "}
           <button className="link" onClick={onDay}>
             See your day
           </button>
         </p>
       )}
+      {macros && <p className="macros-left">{macros}</p>}
 
       <CookingCard onOpen={onOpenRecipe} />
 
