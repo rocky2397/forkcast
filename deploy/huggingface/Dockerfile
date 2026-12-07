@@ -9,7 +9,7 @@
 #
 # To put a newer Forkcast online, change FORKCAST_COMMIT to a commit on main.
 
-ARG FORKCAST_COMMIT=06d16baaedb7a244aa60446cd3464b8b2863b556
+ARG FORKCAST_COMMIT=ff33f7296dcb2786dbf831d03147e33b4d6da912
 
 # ---- 1. Source at the pinned commit -----------------------------------------
 FROM python:3.12-slim AS source
