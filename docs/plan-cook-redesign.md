@@ -13,7 +13,7 @@ A growth PM tried the demo and found three problems:
 3. The app's promise is that it does the work for you, yet keeping the
    kitchen list and the food log up to date is still manual.
 
-The demo's [usage page](https://rockyyyy2397-forkcast.hf.space/stats) points
+The demo's [usage page](https://www.forkcast.si/stats) points
 the same way: of 212 visitors, 2% added an ingredient and 5% opened a
 recipe, although the demo starts with a stocked kitchen.
 

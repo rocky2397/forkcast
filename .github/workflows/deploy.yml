@@ -29,7 +29,7 @@ jobs:
     # workflows on main can use.
     environment:
       name: demo
-      url: https://rockyyyy2397-forkcast.hf.space
+      url: https://www.forkcast.si
     steps:
       - uses: actions/checkout@v5
         with:

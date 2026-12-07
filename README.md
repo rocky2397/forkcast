@@ -7,7 +7,7 @@ tells you what to buy to unlock more.
 
 **At a glance**
 
-- **Live, with testers.** The [demo](https://rockyyyy2397-forkcast.hf.space)
+- **Live, with testers.** The [demo](https://www.forkcast.si)
   has been online since November 2026. Clearer scan messages, meals built
   from ingredients and earlier meals put together into one came straight from
   a tester's requests.
@@ -23,7 +23,7 @@ tells you what to buy to unlock more.
 - **Built with AI.** Claude Code wrote most of the code; the product calls
   were mine ([how it was built](#how-this-was-built)).
 
-**[Try the demo](https://rockyyyy2397-forkcast.hf.space)**: you get your own
+**[Try the demo](https://www.forkcast.si)**: you get your own
 copy of a demo kitchen (25 ingredients and two dishes cooked earlier in the
 week), set up your own profile and start with an empty day. It is private to
 you and saved for your browser, so it is still there when you come back. It is deleted 30 days after your last visit,
@@ -31,7 +31,7 @@ or at once with "Delete my data". Photo and label scanning work there too, up
 to 10 scans a day. After two days without visitors the server sleeps, and the
 next visit takes about a minute while it wakes up. On a phone it can go on the
 home screen and then opens full screen, like any app; Cook says how. Usage is
-counted only as [anonymous totals](https://rockyyyy2397-forkcast.hf.space/stats).
+counted only as [anonymous totals](https://www.forkcast.si/stats).
 
 <p align="center"><img src="docs/screenshots/demo.gif" width="300" alt="A 40-second walkthrough on a phone: the welcome (what you get, three steps a day, the profile typed in, and the day it gives: calories and protein), the meal picks on Cook, adding avocado and lime to the kitchen, the recipe list naming the cooked dish each recipe is like, its help panel explaining the coloured dots, a recipe one ingredient away that suggests red onion for the missing shallot, "I'm cooking this" and cook mode one step at a time, and the Progress screen with the recipe pinned and calories and macros left"></p>
 

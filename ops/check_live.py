@@ -40,6 +40,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+# Not www.forkcast.si: there Hugging Face answers /health itself, without the commit.
 DEMO = "https://rockyyyy2397-forkcast.hf.space"
 SPACE = "rockyyyy2397/forkcast"
 DOCKERFILE = Path(__file__).resolve().parents[1] / "deploy" / "huggingface" / "Dockerfile"
