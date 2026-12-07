@@ -1,0 +1,48 @@
+# The deploy button (D77): Actions > Deploy the demo > Run workflow.
+# Puts a commit from main online on Hugging Face, then checks the live demo.
+# Everything it does is in ops/deploy.py; DEPLOY.md has the one-time setup.
+name: Deploy the demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Version to put online: a commit on main. Leave empty for the latest."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  checks: read # to see that CI passed
+
+# One deploy at a time; a second press waits its turn.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The Hugging Face token is a secret of this environment, which only
+    # workflows on main can use.
+    environment:
+      name: demo
+      url: https://rockyyyy2397-forkcast.hf.space
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # older commits too, to go back to one
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the upload tool
+        run: pip install "$(grep '^huggingface-hub==' requirements.txt)"
+      - name: Deploy and check
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }} # through the environment, so it is never run as code
+        run: python ops/deploy.py --commit "$COMMIT"

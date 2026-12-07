@@ -52,20 +52,43 @@ For a link anyone can open, set `FORKCAST_DEMO=1` and no password:
 
 On Hugging Face Spaces: [`deploy/huggingface/`](deploy/huggingface/) holds
 the whole Space, a `README.md` (Space settings) and a `Dockerfile` that builds
-Forkcast from this repo at one pinned commit. Create a public Docker Space,
-add those two files, and it builds. To update the demo, change
-`FORKCAST_COMMIT` in the Space's Dockerfile.
+Forkcast from this repo at one commit. Create a public Docker Space, add those
+two files with a commit in place of `main`, and it builds.
 
-**After every deploy,** check it:
+**To update the demo, press the button (D77):** on GitHub, **Actions → Deploy
+the demo → Run workflow**. It works from a phone's browser too, or as
+`gh workflow run deploy.yml`.
+
+- Leave the version empty for the latest commit on `main`, or give an older
+  one to go back to it. Each run's page names the version it replaced.
+- It only puts commits from `main` online, and only when CI passed on them; if
+  CI is still running, it waits.
+- It uploads the Space's files with that commit written in, waits for the
+  build and checks the live demo (below). It fails if anything is wrong, but
+  doesn't go back by itself.
+
+What it does is in [`ops/deploy.py`](ops/deploy.py); `--dry-run` goes through
+everything except the upload.
+
+*One-time setup,* both by the owner:
+1. On GitHub, **Settings → Environments → New environment**, named `demo`.
+   Under **Deployment branches and tags**, choose **Selected branches and
+   tags** and add `main`, so nothing on another branch can read the token.
+2. On Hugging Face, **Settings → Access Tokens → Create new token →
+   Fine-grained**, with write access to this one Space and nothing else. Add
+   it to the `demo` environment as a secret named `HF_TOKEN`. It never goes in
+   a file.
+
+**To check the demo** without deploying:
 
 ```bash
-python3 ops/check_live.py --wait 900
+python3 ops/check_live.py
 ```
 
-It waits (up to 15 minutes here) until the Space runs the latest upload, then
-checks that:
-- the Space pins the same commit and corpus as `deploy/huggingface/Dockerfile`
-  in this repo, and `/health` reports the same commit and corpus;
+With `--wait 900` it first waits (up to 15 minutes) until the Space runs the
+latest upload. Then it checks that:
+- the Space pins a commit and this repo's corpus (a deploy also checks that it
+  is the commit just uploaded), and `/health` reports the same two;
 - demo mode, saved kitchens, scanning and usage totals are on;
 - the page and every script and stylesheet it loads are served;
 - a visit works in a throwaway kitchen: the recipe feed and a recipe, worth

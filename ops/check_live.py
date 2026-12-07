@@ -7,8 +7,9 @@
 Checks, in order:
 
   1. The Space: the latest upload is the build that's running (not still
-     building or failed), and its Dockerfile pins the same Forkcast commit and
-     recipe corpus as deploy/huggingface/Dockerfile here.
+     building or failed), and its Dockerfile pins the same recipe corpus as
+     deploy/huggingface/Dockerfile here. A deploy (ops/deploy.py) passes the
+     Dockerfile it uploaded with --dockerfile, and the commit must match too.
   2. /health: up, the ingredient vocabulary loaded, and the commit and corpus
      it reports are the pinned ones.
   3. /api/session: demo mode with saved kitchens, scanning and usage totals on.
@@ -99,6 +100,13 @@ def pins(dockerfile_text: str) -> dict:
     return out
 
 
+def expected_pins(dockerfile: Path) -> dict:
+    """What should be online. The repo's own Dockerfile pins no commit (it says
+    main; a deploy fills one in, D77), so then any pinned commit will do."""
+    out = pins(dockerfile.read_text())
+    return out | {"FORKCAST_COMMIT": None} if out["FORKCAST_COMMIT"] == "main" else out
+
+
 def corpus_tag(url: str | None) -> str | None:
     return url.rstrip("/").split("/")[-2] if url else None
 
@@ -112,7 +120,7 @@ def space_info(space: str) -> dict:
     return info
 
 
-def check_space(space: str, url: str, wait: float) -> dict:
+def check_space(space: str, url: str, wait: float, dockerfile: Path = DOCKERFILE) -> dict:
     print(f"\nThe Space ({space})")
     deadline = time.time() + wait
     woke = False
@@ -136,11 +144,15 @@ def check_space(space: str, url: str, wait: float) -> dict:
     status, _, raw = request(f"https://huggingface.co/spaces/{space}/raw/main/Dockerfile")
     if not check(status == 200, "its Dockerfile can be read"):
         return {}
-    there, here = pins(raw.decode()), pins(DOCKERFILE.read_text())
-    check(there["FORKCAST_COMMIT"] == here["FORKCAST_COMMIT"],
-          f"it pins Forkcast {str(there['FORKCAST_COMMIT'])[:7]}, as the repo does ({str(here['FORKCAST_COMMIT'])[:7]})")
+    there, here = pins(raw.decode()), expected_pins(dockerfile)
+    if here["FORKCAST_COMMIT"] is None:
+        here["FORKCAST_COMMIT"] = there["FORKCAST_COMMIT"]
+        check(there["FORKCAST_COMMIT"] not in (None, "main"), f"it pins Forkcast {str(there['FORKCAST_COMMIT'])[:7]}")
+    else:
+        check(there["FORKCAST_COMMIT"] == here["FORKCAST_COMMIT"],
+              f"it pins Forkcast {str(there['FORKCAST_COMMIT'])[:7]}, as deployed ({here['FORKCAST_COMMIT'][:7]})")
     check(there["CORPUS_URL"] == here["CORPUS_URL"],
-          f"it pins corpus {corpus_tag(there['CORPUS_URL'])}, as the repo does ({corpus_tag(here['CORPUS_URL'])})")
+          f"it pins corpus {corpus_tag(there['CORPUS_URL'])}, as expected ({corpus_tag(here['CORPUS_URL'])})")
     return here
 
 
@@ -249,11 +261,13 @@ def main() -> int:
     ap.add_argument("--url", default=DEMO)
     ap.add_argument("--space", default=SPACE, help="Hugging Face Space id; '' to skip the Space checks")
     ap.add_argument("--wait", type=float, default=0, help="seconds to wait for a new build to be running")
+    ap.add_argument("--dockerfile", type=Path, default=DOCKERFILE, help="the Space's Dockerfile as it should be")
     args = ap.parse_args()
     url = args.url.rstrip("/")
     print(f"Checking {url}")
     try:
-        expected = check_space(args.space, url, args.wait) if args.space else pins(DOCKERFILE.read_text())
+        expected = (check_space(args.space, url, args.wait, args.dockerfile) if args.space
+                    else expected_pins(args.dockerfile))
         check_health(url, expected)
         check_session(url)
         check_frontend(url)

@@ -1,15 +1,16 @@
 # Forkcast public demo on Hugging Face Spaces (D32).
 #
 # This file and README.md are the whole Space. It builds Forkcast from the
-# public GitHub repo at one fixed commit, the same way the main Dockerfile does,
+# public GitHub repo at one commit, the same way the main Dockerfile does,
 # and starts it in demo mode: every visitor gets a private copy of the demo
 # kitchen. Photo and label scanning work only when the Space has an
 # ANTHROPIC_API_KEY secret (D38): a pay-per-use key with a spending limit,
 # capped at 10 scans per visitor and 200 a day. No other secret is used.
 #
-# To put a newer Forkcast online, change FORKCAST_COMMIT to a commit on main.
+# "main" is a placeholder: a deploy (ops/deploy.py, D77) writes the exact commit
+# here in the copy it uploads, so what is online never changes by itself.
 
-ARG FORKCAST_COMMIT=ff33f7296dcb2786dbf831d03147e33b4d6da912
+ARG FORKCAST_COMMIT=main
 
 # ---- 1. Source at the pinned commit -----------------------------------------
 FROM python:3.12-slim AS source
