@@ -25,6 +25,11 @@ DATA_DIR = Path(os.environ.get("FORKCAST_DATA_DIR") or _REPO / "data")
 DB_PATH = DATA_DIR / "forkcast.db"
 CORPUS_PATH = Path(os.environ.get("FORKCAST_CORPUS_DB") or _REPO / "data" / "corpus.db")
 
+# D81: how long a change waits while something else is using the same file,
+# before SQLite gives up with "database is locked" and the visitor gets an
+# error. Python's own limit is 5 seconds.
+BUSY_SECONDS = 30
+
 # The public demo (D32) gives every visitor their own user DB; the request's
 # middleware points this at it, and connect() follows. Unset everywhere else.
 current_db: ContextVar[Path | None] = ContextVar("current_db", default=None)
@@ -231,7 +236,7 @@ def connect(path: Path | None = None, attach_corpus: bool = True) -> sqlite3.Con
     """
     path = path or current_db.get() or DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, uri=True)
+    con = sqlite3.connect(path, uri=True, timeout=BUSY_SECONDS)
     con.row_factory = sqlite3.Row
 
     split = attach_corpus and CORPUS_PATH.is_file()

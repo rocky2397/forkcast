@@ -70,8 +70,13 @@ RUN chmod -R a+rwX /var/data /opt/hf
 # Render supplies $PORT; default matches the local dev port.
 ENV PORT=8000
 
-# --proxy-headers makes request.client the real caller rather than Render's
-# load balancer, so the login rate limiter buckets per client instead of
-# lumping everyone together. Trusting any peer's X-Forwarded-For is safe here
-# because only the platform proxy can reach the container.
-CMD ["sh", "-c", "uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# Everything is local from here on.
+ENV HF_HUB_OFFLINE=1
+
+# The public demo (D32) must not log visitors' IP addresses (D33), so its
+# request log shows the host's proxy. Behind the shared password (D15) the app
+# needs the real caller instead, to rate-limit logins per client; trusting any
+# peer's X-Forwarded-For is safe because only the platform proxy can reach the
+# container. exec: the stop signal reaches the app, which then saves everyone's
+# last changes.
+CMD ["sh", "-c", "if [ \"$FORKCAST_DEMO\" = 1 ]; then set -- --no-proxy-headers; else set -- --proxy-headers --forwarded-allow-ips='*'; fi; exec uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT} \"$@\""]

@@ -228,6 +228,14 @@ def kitchen(requested: str | None) -> tuple[str, Path, bool]:
         return new, path, not returning
 
 
+def known(kitchen_id: str) -> bool:
+    """Whether this id has a kitchen here, live or saved (D81)."""
+    if not _ID.fullmatch(kitchen_id):
+        return False
+    folders = [kitchens_dir()] + ([saved_dir()] if saved_dir() else [])
+    return any((d / f"{kitchen_id}.db").is_file() for d in folders)
+
+
 def changed(kitchen_id: str) -> None:
     """Mark a kitchen for the next save pass (called after a successful change)."""
     if saved_dir():

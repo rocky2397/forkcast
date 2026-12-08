@@ -7,6 +7,11 @@ export const DE: Record<string, string> = {
   "Progress": "Fortschritt",
   "Delete your demo kitchen, meals and profile from the server? This can't be undone. You'll start again with the demo kitchen.":
     "Deine Demo-Küche, Mahlzeiten und dein Profil vom Server löschen? Das lässt sich nicht rückgängig machen. Du fängst dann wieder mit der Demo-Küche an.",
+  "Bring your kitchen, meals and profile from the old address? They replace what this browser has here.":
+    "Deine Küche, Mahlzeiten und dein Profil von der alten Adresse übernehmen? Sie ersetzen, was dieser Browser hier hat.",
+  "Coming from the old app?": "Kommst du von der alten App?",
+  "Code from the old app": "Code aus der alten App",
+  "Bring my data": "Daten übernehmen",
   "Couldn't delete: {why}": "Löschen hat nicht geklappt: {why}",
   "Main": "Hauptmenü",
   "Demo: private to this browser, deleted after 30 days unused.":

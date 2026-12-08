@@ -187,6 +187,8 @@ DE = {
     # signing in
     "too many attempts — wait a few minutes": "Zu viele Versuche. Warte ein paar Minuten.",
     "wrong password": "Falsches Passwort",
+    # a kitchen brought along from the old address (D81)
+    "There's no kitchen with this code.": "Zu diesem Code gibt es keine Küche.",
     # typed ingredients
     "Each ingredient name can be up to 100 characters.": "Ein Zutatenname darf höchstens 100 Zeichen lang sein.",
     # meal times

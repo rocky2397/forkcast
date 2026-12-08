@@ -4,7 +4,9 @@ Staples (salt, water, oil, ...) are assumed present by default — nearly every
 recipe needs them and requiring them in inventory would zero out results.
 """
 
+import json
 import sqlite3
+from contextlib import closing
 
 from . import lang
 
@@ -24,6 +26,27 @@ def _in_german() -> tuple[str, tuple[str, ...]]:
     if not lang.german():
         return "", ()
     return "AND ri.recipe_id IN (SELECT value FROM json_each(?))", (lang.recipe_ids_json(),)
+
+
+def _kitchen(con: sqlite3.Connection) -> str:
+    """Your ingredients, as the JSON list the searches below compare with."""
+    return json.dumps([r[0] for r in con.execute("SELECT canonical FROM inventory")])
+
+
+def _search(con: sqlite3.Connection, sql: str, params: tuple) -> list[sqlite3.Row]:
+    """D81: search the recipes without keeping your own file locked meanwhile.
+
+    The search reads every recipe, and SQLite locks each file a query could
+    read until it's done: adding a tomato had to wait for the recipe list, and
+    everything else for the tomato. So it runs on a connection that only has
+    the recipes open (with everything in one file, there's only that one).
+    """
+    corpus = next((r[2] for r in con.execute("PRAGMA database_list") if r[1] == "corpus"), None)
+    if corpus is None:
+        return con.execute(sql, params).fetchall()
+    with closing(sqlite3.connect(f"file:{corpus}?mode=ro", uri=True)) as only_recipes:
+        only_recipes.row_factory = sqlite3.Row
+        return only_recipes.execute(sql, params).fetchall()
 
 
 def cookable(
@@ -47,15 +70,16 @@ def cookable(
     staples = tuple(STAPLES) if assume_staples else ()
     placeholders = ",".join("?" * len(staples)) or "''"
     only, ids = _in_german()
-    rows = con.execute(
+    rows = _search(
+        con,
         f"""
-        WITH need AS (
+        WITH kitchen AS MATERIALIZED (SELECT value FROM json_each(?)),
+        need AS (
             SELECT ri.recipe_id,
                    COUNT(*) AS needed,
-                   SUM(CASE WHEN inv.canonical IS NULL THEN 1 ELSE 0 END) AS missing,
-                   GROUP_CONCAT(CASE WHEN inv.canonical IS NULL THEN ri.canonical END) AS missing_names
+                   SUM(CASE WHEN ri.canonical IN kitchen THEN 0 ELSE 1 END) AS missing,
+                   GROUP_CONCAT(CASE WHEN ri.canonical IN kitchen THEN NULL ELSE ri.canonical END) AS missing_names
             FROM recipe_ingredients ri
-            LEFT JOIN inventory inv ON inv.canonical = ri.canonical
             WHERE ri.canonical IS NOT NULL
               AND ri.canonical NOT IN ({placeholders})
               {only}
@@ -71,8 +95,8 @@ def cookable(
         ORDER BY need.missing ASC, need.needed DESC
         LIMIT ?
         """,
-        (*staples, *ids, max_missing, min_missing, min_matched_frac, limit),
-    ).fetchall()
+        (_kitchen(con), *staples, *ids, max_missing, min_missing, min_matched_frac, limit),
+    )
     return _rows_to_dicts(rows)
 
 
@@ -91,14 +115,15 @@ def missing_sets(
     staples = tuple(STAPLES) if assume_staples else ()
     placeholders = ",".join("?" * len(staples)) or "''"
     only, ids = _in_german()
-    rows = con.execute(
+    rows = _search(
+        con,
         f"""
-        WITH need AS (
+        WITH kitchen AS MATERIALIZED (SELECT value FROM json_each(?)),
+        need AS (
             SELECT ri.recipe_id,
-                   SUM(CASE WHEN inv.canonical IS NULL THEN 1 ELSE 0 END) AS missing,
-                   GROUP_CONCAT(CASE WHEN inv.canonical IS NULL THEN ri.canonical END) AS missing_names
+                   SUM(CASE WHEN ri.canonical IN kitchen THEN 0 ELSE 1 END) AS missing,
+                   GROUP_CONCAT(CASE WHEN ri.canonical IN kitchen THEN NULL ELSE ri.canonical END) AS missing_names
             FROM recipe_ingredients ri
-            LEFT JOIN inventory inv ON inv.canonical = ri.canonical
             WHERE ri.canonical IS NOT NULL
               AND ri.canonical NOT IN ({placeholders})
               {only}
@@ -112,8 +137,8 @@ def missing_sets(
         ORDER BY need.missing ASC
         LIMIT ?
         """,
-        (*staples, *ids, max_missing, min_matched_frac, limit),
-    ).fetchall()
+        (_kitchen(con), *staples, *ids, max_missing, min_matched_frac, limit),
+    )
     return [
         {
             "id": row["id"],

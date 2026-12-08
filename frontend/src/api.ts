@@ -423,6 +423,7 @@ let kitchenId: string | null = (() => {
 let demo = false;
 let savedKitchens = false;
 let demoScans = false;
+let movedHere = false;
 let usageStats = false;
 /** True on the public demo; known once api.session() has answered. */
 export const isDemo = () => demo;
@@ -430,6 +431,8 @@ export const isDemo = () => demo;
 export const keepsStats = () => usageStats;
 /** True when the demo saves kitchens for 30 days after the last visit (D34). */
 export const savesKitchens = () => savedKitchens;
+/** True on the new host, after the move from the old address (D81). */
+export const hasMovedHere = () => movedHere;
 /** True when the demo has photo and label scanning on (D38). */
 export const scansOn = () => !demo || demoScans;
 
@@ -440,9 +443,16 @@ function withHeaders(init?: RequestInit): RequestInit {
   return { ...init, headers };
 }
 
+/** Whether this browser already has a kitchen, or that very one. */
+export const hasKitchen = (id?: string) => (id ? kitchenId === id : kitchenId !== null);
+
 function rememberKitchen(res: Response) {
   const id = res.headers.get(KITCHEN_HEADER);
-  if (!id || id === kitchenId) return;
+  if (id) takeKitchen(id);
+}
+
+function takeKitchen(id: string) {
+  if (id === kitchenId) return;
   kitchenId = id;
   try {
     localStorage.setItem(KITCHEN_KEY, id);
@@ -529,6 +539,7 @@ export const api = {
   session: async () => {
     const s = await req<{
       demo?: boolean;
+      moved_here?: boolean;
       saved?: boolean;
       scans?: boolean;
       stats?: boolean;
@@ -538,6 +549,7 @@ export const api = {
     demo = Boolean(s.demo);
     savedKitchens = Boolean(s.saved);
     demoScans = Boolean(s.scans);
+    movedHere = Boolean(s.moved_here);
     usageStats = Boolean(s.stats);
     return s;
   },
@@ -550,6 +562,15 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ step: name }),
     }).catch(() => {}); // a lost count is not worth an error on screen
+  },
+  /** D81: use the kitchen brought along from the old address, if it is here. */
+  moveKitchen: async (id: string) => {
+    await req<{ known: boolean }>("/api/demo/move", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kitchen: id }),
+    });
+    takeKitchen(id);
   },
   /** Public demo (D34): delete this visitor's kitchen; the next request starts a new one. */
   deleteMyData: async () => {

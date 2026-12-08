@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
-from . import adaptive, auth, demo, embeddings, foods, goals, lang, metric, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
+from . import adaptive, auth, demo, embeddings, foods, goals, lang, metric, moved, nutrition, progress, recipes, shopping, stats, stats_page, substitutions, taste, weight
 from .food_classes import NAME_TO_CLASS
 from .lang import tr
 from .db import connect, current_db
@@ -104,11 +104,16 @@ async def require_session(request: Request, call_next):
     return await call_next(request)
 
 
+# Answered without giving the caller a kitchen: the German names are the same
+# for everyone (D80), and someone moving theirs here already has one (D81).
+_NO_KITCHEN = {"/api/names", "/api/demo/move"}
+
+
 @app.middleware("http")
 async def demo_kitchen(request: Request, call_next):
     """Public demo (D32): run each API request against the visitor's own kitchen."""
     path = request.url.path
-    if not demo.enabled() or not path.startswith("/api/") or path == "/api/names":  # D80: the same for everyone
+    if not demo.enabled() or not path.startswith("/api/") or path in _NO_KITCHEN:
         return await call_next(request)
     kitchen_id, path, created = await run_in_threadpool(demo.kitchen, request.headers.get(demo.HEADER))
     token = current_db.set(path)
@@ -154,21 +159,34 @@ async def speak(request: Request, call_next):
         lang.current.reset(token)
 
 
-# Added after the gate so it wraps it: CORS headers must be present on the
-# 401 too, or a cross-origin caller sees an opaque network error instead.
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+@app.middleware("http")
+async def own_pages_only(request: Request, call_next):
+    """D81: only Forkcast's own pages may change anything.
 
-# In dev the Vite server proxies /api, so the browser is always same-origin and
-# no CORS is needed. Permissive CORS stays only for the unauthenticated local
-# case (phone hitting the API host directly); with a password set, cookies are
-# credentialed and "*" would be both invalid and wrong.
-if not auth.required():
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    Without CORS headers another website can't read an answer, but a browser
+    would still send a form or a photo there for it (a scan costs money). Every
+    current browser says where a request comes from; scripts and the live check
+    say nothing and are let through.
+    """
+    if (request.url.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get("sec-fetch-site") == "cross-site"):
+        return JSONResponse({"detail": "only from Forkcast itself"}, status_code=403)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def has_moved(request: Request, call_next):
+    """D81: on the old host, after the move: every page says where Forkcast is now."""
+    to = moved.target()
+    path = request.url.path
+    if to is None or path == "/health":
+        return await call_next(request)
+    fresh = {"cache-control": "no-store"}
+    if path.startswith("/api/"):
+        return JSONResponse({"detail": f"Forkcast has moved to {to}"}, status_code=410, headers=fresh)
+    if path == "/sw.js":
+        return Response(moved.WORKER, media_type="text/javascript", headers=fresh)
+    return HTMLResponse(moved.page(to), headers=fresh)
 
 
 @app.get("/api/names")
@@ -200,11 +218,28 @@ def session(request: Request):
         "demo": demo.enabled(),
         "saved": demo.saved_dir() is not None,
         "scans": demo.scanning(),  # D38
+        "moved_here": moved.here(),  # D81
         "stats": stats.enabled(),
         "required": auth.required(),
         "authenticated": not auth.required()
         or auth.valid_token(request.cookies.get(auth.COOKIE)),
     }
+
+
+class Move(BaseModel):
+    kitchen: str = Field(max_length=40)
+
+
+@app.post("/api/demo/move")
+def move_here(body: Move):
+    """D81: is there a kitchen under this id, brought along from the old address?
+
+    In the body, not the address: request logs hold addresses, and the id is
+    the key to someone's kitchen.
+    """
+    if not demo.enabled() or not moved.here() or not demo.known(body.kitchen):
+        raise HTTPException(404, tr("There's no kitchen with this code."))
+    return {"known": True}
 
 
 @app.delete("/api/demo/kitchen")
