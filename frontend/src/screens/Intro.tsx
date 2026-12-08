@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { api, isDemo, type Profile, type Targets, type WeightPlan } from "../api";
+import { api, hasMovedHere, isDemo, type Profile, type Targets, type WeightPlan } from "../api";
 import { ProfileForm } from "./ProfileForm";
 import { rememberSample } from "../sample";
 import { PlanLine } from "./Today";
 import { t, tx, whole } from "../i18n";
 import { LangSwitch } from "../LangSwitch";
+import { installed } from "../install";
 
 /** First visit (D68, replacing D16's walkthrough).
  *
@@ -63,6 +64,7 @@ export function Intro({
           {t("Get started")}
         </button>
         {isDemo() && <p className="intro-note">{t("A demo: no sign-up, private to this browser.")}</p>}
+        {hasMovedHere() && installed() && <MoveCode />}
       </div>
     );
 
@@ -146,5 +148,40 @@ export function Intro({
         {t("See my day")}
       </button>
     </div>
+  );
+}
+
+/** D81: an app on the home screen keeps its own storage, so the old one's
+ *  kitchen comes over as a code. Only there (in a browser it comes by itself),
+ *  and only once Forkcast has moved. */
+function MoveCode() {
+  const [code, setCode] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <details className="intro-move">
+      <summary>{t("Coming from the old app?")}</summary>
+      <form
+        className="add-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          api
+            .moveKitchen(code.trim())
+            .then(() => window.location.reload())
+            .catch((err) => setProblem(err instanceof Error ? err.message : String(err)));
+        }}
+      >
+        <input
+          aria-label={t("Code from the old app")}
+          placeholder={t("Code from the old app")}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <button disabled={!code.trim()}>{t("Bring my data")}</button>
+      </form>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </details>
   );
 }

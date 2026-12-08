@@ -127,6 +127,18 @@ only the visitor's browser knows; no name, email or IP. On Hugging Face the
 Dockerfile points it at `/data/forkcast-kitchens`, in the same private bucket
 as the usage totals.
 
+**Moving to another host (D81).** A browser knows its kitchen by a random id
+that it keeps per address. Two settings let people keep theirs when the demo
+moves; without them nothing of this shows or works:
+
+- `FORKCAST_MOVED_TO=https://www.forkcast.si` on the **old** host: every page
+  says where Forkcast is now and takes the visitor's id along. Nothing can be
+  changed there any more.
+- `FORKCAST_MOVED_HERE=1` on the **new** host: it accepts those ids, and shows
+  a field for the code in an app on the home screen, which has its own storage.
+
+The saved kitchens themselves have to be copied over in between.
+
 Try it locally:
 
 ```bash

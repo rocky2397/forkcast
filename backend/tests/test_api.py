@@ -174,7 +174,7 @@ def test_logging_in_opens_the_api_and_logging_out_closes_it(client, monkeypatch)
 
     assert client.post("/api/login", json={"password": "hunter2"}).status_code == 200
     assert client.get("/api/recipes/cookable").status_code == 200
-    assert client.get("/api/session").json() == {"demo": False, "saved": False, "scans": False, "stats": False, "required": True, "authenticated": True}
+    assert client.get("/api/session").json() == {"demo": False, "saved": False, "scans": False, "moved_here": False, "stats": False, "required": True, "authenticated": True}
 
     client.post("/api/logout")
     assert client.get("/api/recipes/cookable").status_code == 401
@@ -455,6 +455,66 @@ def test_health_says_what_is_running_when_the_image_says(client, monkeypatch):
                        "https://github.com/rocky2397/forkcast-corpus/releases/download/corpus-20261115-d35/corpus.db")
     got = client.get("/health").json()
     assert got["commit"] == "abc123" and got["corpus"] == "corpus-20261115-d35"
+
+
+def test_a_change_waits_for_a_slow_read(db):
+    # D81
+    from app import db as database
+
+    assert database.connect().execute("PRAGMA busy_timeout").fetchone()[0] == database.BUSY_SECONDS * 1000 == 30_000
+
+
+def test_the_recipe_search_does_not_lock_your_kitchen(tmp_path, monkeypatch):
+    # D81: adding a tomato must not wait until the recipe list has been found.
+    import sqlite3
+
+    from app import db as database
+    from app import recipes
+
+    corpus, mine = tmp_path / "corpus.db", tmp_path / "mine.db"
+    with sqlite3.connect(corpus) as con:
+        con.executescript(database.CORPUS_SCHEMA)
+        con.execute("INSERT INTO recipes (id, name, matched_frac) VALUES (1, 'salad', 1.0)")
+        con.executemany("INSERT INTO recipe_ingredients VALUES (1, ?, ?)", [("a", "tomato"), ("b", "onion")])
+    monkeypatch.setattr(database, "CORPUS_PATH", corpus)
+    con = database.connect(mine)
+    con.execute("INSERT INTO inventory (canonical) VALUES ('tomato')")
+    con.commit()
+    other = sqlite3.connect(mine, timeout=0, isolation_level=None)
+    tried = []
+
+    def change_something():  # called while the search is running
+        other.execute("BEGIN EXCLUSIVE")
+        other.execute("ROLLBACK")
+        tried.append(1)
+
+    class Watched(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if "recipe_ingredients" in sql:
+                self.set_progress_handler(change_something, 1)
+            return super().execute(sql, *args)
+
+    plain = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: plain(*a, factory=Watched, **kw))
+    con = database.connect(mine)
+    for found in (recipes.cookable(con, max_missing=1), recipes.missing_sets(con)):
+        assert [r["id"] for r in found] == [1]
+        assert list(found[0]["missing"]) == ["onion"]
+    assert tried
+
+
+def test_other_websites_can_neither_read_nor_change_anything(client):
+    # D81
+    other = {"origin": "https://example.com", "sec-fetch-site": "cross-site"}
+    assert "access-control-allow-origin" not in client.get("/api/inventory", headers=other).headers
+    ask = {**other, "access-control-request-method": "POST"}
+    assert "access-control-allow-origin" not in client.options("/api/inventory", headers=ask).headers
+    assert client.post("/api/inventory", json={"items": ["onion"]}, headers=other).status_code == 403
+    assert client.delete("/api/inventory/onion", headers=other).status_code == 403
+    # A link from another website still opens the app, and Forkcast's own pages work.
+    assert client.get("/api/session", headers=other).status_code == 200
+    own = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+    assert client.post("/api/inventory", json={"items": ["onion"]}, headers=own).status_code == 200
 
 
 def test_unrecognised_ingredients_get_did_you_mean_suggestions(client, db):

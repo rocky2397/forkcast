@@ -919,6 +919,8 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   justify-content: center;
 }
 .intro .btn { margin-top: 4px; }
+.intro-move { font-size: 14px; color: var(--ink-2); }
+.intro-move summary { display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; }
 .intro-note { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--ink-3); }
 .help-chip {
   display: inline-flex;

@@ -8,6 +8,7 @@ import App from './App.tsx'
 import { registerSW } from 'virtual:pwa-register'
 import { watchInstall } from './install'
 import { loadNames } from './i18n'
+import { arrive } from './move'
 
 // The service worker keeps an offline copy of the app. When a new version is
 // deployed, it installs in the background on the next launch and takes over;
@@ -34,8 +35,9 @@ registerSW({
 // D73: the browser's install offer can come before any screen is drawn.
 watchInstall()
 
-// D80: in German, the ingredients' names come first.
-loadNames().then(() =>
+// D80: in German, the ingredients' names come first. D81: so does a kitchen
+// brought along from the old address.
+Promise.all([loadNames(), arrive()]).then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
